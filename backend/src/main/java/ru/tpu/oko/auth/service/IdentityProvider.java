@@ -9,12 +9,12 @@ import java.net.URI;
 public interface IdentityProvider {
 
     /** Куда отправить браузер для входа. {@code state} вернётся в callback и там проверяется. */
-    URI authorizationUri(String state, URI callbackUri);
+    URI authorizationUri(String state, URI callbackUri, String codeChallenge);
 
     /**
      * Обменивает {@code code} на данные пользователя. Запрос обмена содержит client_secret — его не логируем.
      *
      * @throws IdentityException code неверный или просрочен
      */
-    ExternalIdentity exchange(String code, URI callbackUri);
+    ExternalIdentity exchange(String code, String state, URI callbackUri, String codeVerifier);
 }

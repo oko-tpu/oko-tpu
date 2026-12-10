@@ -50,34 +50,32 @@
       <div>
         <div class="eyebrow">Тестовый стенд ОКО</div>
         <h1>Проверка авторизации</h1>
-        <p class="muted">Макет будущих проверок SSO и встраиваемого виджета. Все результаты ниже — примеры.</p>
+        <p class="muted">Реальные проверки входа и сессии ОКО. Сценарий виджета ниже остаётся моделью его текущего поведения.</p>
       </div>
-      <span class="badge">Демо · без запросов</span>
+      <span class="badge">Проверка с запросами</span>
     </header>
 
     <div class="grid">
       <section class="card">
         <h2>1. Вход и сессия ОКО</h2>
-        <p class="muted">Кнопки показывают, какие шаги и данные увидим при подключении backend и ТПУ.</p>
+        <p class="muted">Вход перенаправит на ТПУ; ответы API ОКО будут показаны ниже.</p>
         <div class="actions">
-          <button class="action primary" data-demo="login">Войти через ТПУ</button>
-          <button class="action" data-demo="me">Проверить /auth/me</button>
-          <button class="action" data-demo="protected">Проверить защищённый API</button>
+          <button class="action primary" id="login" type="button">Войти через ТПУ</button>
+          <button class="action" id="me" type="button">Проверить /auth/me</button>
+          <button class="action" id="protected" type="button">Проверить защищённый API</button>
         </div>
-        <div class="result" id="auth-result" role="status" aria-live="polite"><span class="label">Ожидаемый результат</span>Выберите шаг. Авторизация и запросы пока не выполняются.</div>
+        <div class="result" id="auth-result" role="status" aria-live="polite"><span class="label">Ответ API</span>При открытии проверяем /auth/me.</div>
       </section>
 
       <section class="card">
-        <h2>2. Связь с ТПУ и выход</h2>
-        <p class="muted">В реальном стенде эти операции выполняет backend. Токены и секреты на странице не показываются.</p>
+        <h2>2. Профиль и выход</h2>
+        <p class="muted">При входе backend обращается к ТПУ /access_token, /check-token и /user. Токены не передаются браузеру и не сохраняются после входа.</p>
         <div class="actions">
-          <button class="action" data-demo="check">Проверить токен</button>
-          <button class="action" data-demo="profile">Профиль ТПУ</button>
-          <button class="action" data-demo="refresh">Обновить токен</button>
-          <button class="action" data-demo="logout">Выйти из ОКО</button>
-          <button class="action" data-demo="globalLogout">Выйти из ТПУ</button>
+          <button class="action" id="profile" type="button">Профиль в сессии ОКО</button>
+          <button class="action" id="logout" type="button">Выйти из ОКО</button>
+          <button class="action" id="global-logout" type="button">Выйти из ТПУ</button>
         </div>
-        <div class="result" id="sso-result" role="status" aria-live="polite"><span class="label">Ожидаемый результат</span>Выберите шаг. Сессия браузера не изменится.</div>
+        <div class="result" id="sso-result" role="status" aria-live="polite"><span class="label">Ответ API</span>Выберите действие. Токен ТПУ не выводится.</div>
       </section>
 
       <section class="card wide">
@@ -104,8 +102,8 @@
       </section>
 
       <section class="card wide">
-        <h2>Журнал макета</h2>
-        <p class="muted">Здесь фиксируются только нажатия и ожидаемые результаты. Личных данных и токенов нет.</p>
+        <h2>Журнал проверок</h2>
+        <p class="muted">Здесь фиксируются действия и HTTP-коды. Личные данные и токены не копируются в журнал.</p>
         <div class="actions">
           <button class="action" id="copy-log" type="button">Скопировать журнал</button>
           <button class="action" id="clear-log" type="button">Очистить</button>
@@ -117,16 +115,6 @@
   <script>
     (() => {
       'use strict';
-      const examples = {
-        login: ['auth-result', 'Будущий шаг: GET /api/v1/auth/login → страница ТПУ → /api/v1/auth/callback → возврат сюда.\nПосле возврата автоматически проверим /auth/me. Сейчас перехода нет.'],
-        me: ['auth-result', 'Будущий ответ GET /api/v1/auth/me: HTTP 200 и id, login, fullName, email, isAdmin. Без входа ожидается HTTP 401. Сейчас ответ не запрашивается.'],
-        protected: ['auth-result', 'Будущая проверка: запрос к защищённому API ОКО с cookie сессии. Покажем HTTP-код и наличие доступа по роли. Сейчас запроса нет.'],
-        check: ['sso-result', 'Будущий шаг: backend вызывает ТПУ /check-token. Покажем действителен ли токен, срок действия и HTTP-код; значение токена скрыто. Сейчас вызова нет.'],
-        profile: ['sso-result', 'Будущий шаг: backend вызывает ТПУ /user. Покажем разрешённые поля профиля и сопоставление с пользователем ОКО. Сейчас вызова нет.'],
-        refresh: ['sso-result', 'Будущий шаг: backend обновляет токен через ТПУ /access_token. Покажем успех и новый срок действия, без access/refresh token. Сейчас вызова нет.'],
-        logout: ['sso-result', 'Будущий шаг: POST /api/v1/auth/logout, затем GET /auth/me должен вернуть 401. Сессия ОКО сейчас не меняется.'],
-        globalLogout: ['sso-result', 'Будущий шаг: перенаправление на ТПУ /auth/logout, затем повторная попытка входа. Сейчас выхода из ТПУ нет.']
-      };
       const log = document.getElementById('log');
       const entries = [];
       function record(message) {
@@ -139,20 +127,65 @@
         item.append(time, document.createTextNode(line.slice(8)));
         log.prepend(item);
       }
-      function show(id, message) {
+      function show(id, labelText, message) {
         const node = document.getElementById(id);
         node.textContent = '';
         const label = document.createElement('span');
         label.className = 'label';
-        label.textContent = 'Ожидаемый результат · без запроса';
+        label.textContent = labelText;
         node.append(label, document.createTextNode(message));
       }
-      document.querySelectorAll('[data-demo]').forEach(button => {
-        button.addEventListener('click', () => {
-          const [target, message] = examples[button.dataset.demo];
-          show(target, message);
-          record(`${button.textContent}: показан пример`);
-        });
+      function cookie(name) {
+        const item = document.cookie.split('; ').find(part => part.startsWith(`${name}=`));
+        return item ? decodeURIComponent(item.slice(name.length + 1)) : '';
+      }
+      async function request(path, method = 'GET') {
+        const headers = { Accept: 'application/json' };
+        if (method !== 'GET') {
+          const xsrf = cookie('XSRF-TOKEN');
+          if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
+        }
+        const response = await fetch(path, { method, headers, credentials: 'same-origin', cache: 'no-store' });
+        const body = await response.text();
+        let data = body;
+        try { data = body ? JSON.parse(body) : null; } catch { /* Show raw response. */ }
+        return { status: response.status, data };
+      }
+      function describe(result) {
+        return `HTTP ${result.status}\n${result.data == null ? '(пустой ответ)' : JSON.stringify(result.data, null, 2)}`;
+      }
+      async function run(label, path, target = 'auth-result', method = 'GET') {
+        show(target, label, 'Запрос выполняется…');
+        try {
+          const result = await request(path, method);
+          show(target, label, describe(result));
+          record(`${label}: HTTP ${result.status}`);
+          return result;
+        } catch (error) {
+          show(target, label, `Сетевая ошибка: ${error.message}`);
+          record(`${label}: сетевая ошибка`);
+          return null;
+        }
+      }
+      document.getElementById('login').addEventListener('click', () => {
+        record('Вход: переход на /api/v1/auth/login');
+        window.location.assign('/api/v1/auth/login?returnTo=%2Fauth-test%2F');
+      });
+      document.getElementById('me').addEventListener('click', () => run('/auth/me', '/api/v1/auth/me'));
+      document.getElementById('protected').addEventListener('click', () => run('Защищённый API', '/api/v1/products'));
+      document.getElementById('profile').addEventListener('click', () => run('Профиль в ОКО', '/api/v1/auth/me', 'sso-result'));
+      document.getElementById('logout').addEventListener('click', async () => {
+        await request('/api/v1/auth/me').catch(() => null);
+        const result = await run('Выход из ОКО', '/api/v1/auth/logout', 'sso-result', 'POST');
+        if (result && result.status === 204) await run('/auth/me после выхода', '/api/v1/auth/me');
+      });
+      document.getElementById('global-logout').addEventListener('click', async () => {
+        await request('/api/v1/auth/me').catch(() => null);
+        const result = await run('Выход из ОКО', '/api/v1/auth/logout', 'sso-result', 'POST');
+        if (result && result.status === 204) {
+          const redirect = `${window.location.origin}/auth-test/`;
+          window.location.assign(`https://oauth.tpu.ru/auth/logout?redirect=${encodeURIComponent(redirect)}`);
+        }
       });
       const host = document.getElementById('host-login');
       const oko = document.getElementById('oko-login');
@@ -160,29 +193,28 @@
         const loggedIn = button.getAttribute('aria-pressed') !== 'true';
         button.setAttribute('aria-pressed', String(loggedIn));
         button.textContent = `Пользователь ${label}: ${loggedIn ? 'вошёл' : 'гость'}`;
-        record(`${label}: ${loggedIn ? 'вошёл (имитация)' : 'гость (имитация)'}`);
+        record(`${label}: ${loggedIn ? 'вошёл (модель)' : 'гость (модель)'}`);
       }
       host.addEventListener('click', () => flip(host, 'на сайте'));
       oko.addEventListener('click', () => flip(oko, 'в ОКО'));
       document.getElementById('widget-check').addEventListener('click', () => {
         const hostIn = host.getAttribute('aria-pressed') === 'true';
         const okoIn = oko.getAttribute('aria-pressed') === 'true';
-        show('widget-result', `Сайт: ${hostIn ? 'пользователь вошёл' : 'гость'}. ОКО: ${okoIn ? 'пользователь вошёл' : 'гость'}.\n\nТекущий виджет v1 не получает личность пользователя ни из сайта, ни из сессии ОКО. Loader передаёт в iframe случайный raterId браузера, путь страницы и версию. Запросы iframe к API отправляются с credentials: omit. Поэтому оценка сейчас анонимна относительно учётной записи, при любом сочетании переключателей.`);
+        show('widget-result', 'Модель поведения виджета', `Сайт: ${hostIn ? 'пользователь вошёл' : 'гость'}. ОКО: ${okoIn ? 'пользователь вошёл' : 'гость'}.\n\nТекущий виджет v1 не получает личность пользователя ни из сайта, ни из сессии ОКО. Loader передаёт в iframe случайный raterId браузера, путь страницы и версию. Запросы iframe к API отправляются с credentials: omit. Поэтому оценка сейчас анонимна относительно учётной записи, при любом сочетании переключателей.`);
         record(`Виджет: сайт ${hostIn ? 'вход' : 'гость'}, ОКО ${okoIn ? 'вход' : 'гость'} → личность не передаётся`);
       });
       document.getElementById('copy-log').addEventListener('click', async () => {
         try {
-          await navigator.clipboard.writeText(['ОКО · макет проверки авторизации (без запросов)', ...entries.slice().reverse()].join('\n'));
+          await navigator.clipboard.writeText(['ОКО · журнал проверки авторизации', ...entries.slice().reverse()].join('\n'));
           record('Журнал скопирован');
-        } catch {
-          record('Не удалось скопировать журнал: браузер не разрешил доступ к буферу');
-        }
+        } catch { record('Не удалось скопировать журнал: браузер не разрешил доступ к буферу'); }
       });
       document.getElementById('clear-log').addEventListener('click', () => {
         entries.length = 0;
         log.replaceChildren();
       });
-      record('Макет открыт; запросы к API не выполняются');
+      record('Стенд открыт');
+      run('Автопроверка /auth/me', '/api/v1/auth/me');
     })();
   </script>
 </body>

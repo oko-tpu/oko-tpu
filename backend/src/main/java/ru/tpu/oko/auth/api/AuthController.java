@@ -30,6 +30,7 @@ import ru.tpu.oko.common.security.CurrentUser;
 import ru.tpu.oko.common.security.OkoPrincipal;
 
 import java.net.URI;
+import java.util.Base64;
 
 @RestController
 @RequestMapping(ApiPaths.V1 + "/auth")
@@ -39,6 +40,7 @@ public class AuthController {
 
     static final String STATE_ATTR = "oko.auth.state";
     static final String RETURN_TO_ATTR = "oko.auth.returnTo";
+    static final String VERIFIER_ATTR = "oko.auth.pkceVerifier";
 
     private final ObjectProvider<IdentityProvider> identityProvider;
     private final AdminPassword adminPassword;
@@ -84,10 +86,13 @@ public class AuthController {
             throw ApiException.unavailable("Вход через SSO ТПУ ещё не подключён");
         }
         String state = Crypto.randomToken(32);
+        String verifier = Crypto.randomToken(32);
+        String challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(Crypto.sha256(verifier));
         HttpSession session = request.getSession(true);
         session.setAttribute(STATE_ATTR, state);
+        session.setAttribute(VERIFIER_ATTR, verifier);
         session.setAttribute(RETURN_TO_ATTR, ReturnTo.sanitize(returnTo));
-        return redirect(provider.authorizationUri(state, callbackUri));
+        return redirect(provider.authorizationUri(state, callbackUri, challenge));
     }
 
     /** Запрос с code в логи не пишем целиком: при обмене code уходит client_secret. */
@@ -101,12 +106,14 @@ public class AuthController {
             throw ApiException.validation("state", "не совпадает с выданным при входе, начните вход заново");
         }
         String returnTo = (String) session.getAttribute(RETURN_TO_ATTR);
+        String verifier = (String) session.getAttribute(VERIFIER_ATTR);
         session.removeAttribute(STATE_ATTR);
         session.removeAttribute(RETURN_TO_ATTR);
+        session.removeAttribute(VERIFIER_ATTR);
 
         ExternalIdentity identity;
         try {
-            identity = provider.exchange(code, callbackUri);
+            identity = provider.exchange(code, state, callbackUri, verifier);
         } catch (IdentityException e) {
             throw ApiException.unauthorized("Вход не подтверждён, попробуйте ещё раз");
         } catch (RuntimeException e) {
