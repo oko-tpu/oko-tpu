@@ -22,7 +22,7 @@ public class StubIdentityProvider implements IdentityProvider {
     static final Pattern LOGIN = Pattern.compile("[a-z0-9._-]{2,64}");
 
     @Override
-    public URI authorizationUri(String state, URI callbackUri) {
+    public URI authorizationUri(String state, URI callbackUri, String codeChallenge) {
         return UriComponentsBuilder.fromPath(ApiPaths.V1 + "/auth/dev-login")
                 .queryParam("state", state)
                 .encode()
@@ -31,7 +31,7 @@ public class StubIdentityProvider implements IdentityProvider {
     }
 
     @Override
-    public ExternalIdentity exchange(String code, URI callbackUri) {
+    public ExternalIdentity exchange(String code, String state, URI callbackUri, String codeVerifier) {
         if (code == null || !LOGIN.matcher(code).matches()) {
             throw new IdentityException("Логин заглушки: латиница в нижнем регистре, цифры, . _ -");
         }
