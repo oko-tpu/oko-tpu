@@ -1,6 +1,8 @@
 # Backend ОКО — Spring Boot
 
-Зона: Данил. Контракт: `../contracts/oko-openapi.yaml`. Схема: `../docs/db.md`, переносится в Flyway `V1__init.sql`.
+Зона: Данил. Контракт: `../contracts/oko-openapi.yaml` (`0.3.0-draft`). Схема: `../docs/db.md`, миграции `V1__init.sql` + `V2__monitoring_events.sql`.
+
+**Состояние на 11.12.2026:** модули `auth`, `catalog`, `ratings`, `stats`, `widget`, `monitoring` реализованы и покрыты тестами (105 `@Test`, 7 интеграционных наборов на Testcontainers, CI зелёный). **`releases` не реализован** (пакет пуст). Вход через SSO ТПУ (OAuth2 + PKCE) добавлен в последнем коммите; вход админа по паролю и заглушка `dev-login` в силе.
 
 ## Стек и команды
 
@@ -29,7 +31,7 @@ ru.tpu.oko/
 ├── ratings/       приём оценок — самый важный модуль
 ├── stats/         агрегаты, сводка, динамика, лента
 ├── releases/      метки релизов, окна до/после
-├── monitoring/    MonitoringSource, опрос, service_status
+├── monitoring/    push-приём событий, HealthReader, service_status
 ├── widget/        настройки виджета, frame-страница, health для «загружался»
 └── common/        ошибки, безопасность, время, конфиг
 ```
@@ -39,10 +41,15 @@ ru.tpu.oko/
 Правила зависимостей:
 - `ratings` не импортирует `monitoring`. `stats` не пишет в `ratings`.
 - `api` не обращается к `repo` напрямую, только через `service`.
-- SSO и мониторинг — только за интерфейсами `IdentityProvider` и `MonitoringSource`.
+- SSO — только за интерфейсом `IdentityProvider`.
+- Мониторинг: данные приходят **push-событиями** (`POST /api/v1/status/events` → `StatusEventService` → `service_status`).
+  Интерфейс `MonitoringSource` и `StubMonitoringSource` — задел под будущий Pull API, в текущем потоке не используются
+  (никакой планировщик их не вызывает, исходящих запросов к мониторингу нет). Лампочки читает `HealthReader` из нашей таблицы.
 - Контроллеры возвращают DTO. JPA-сущности наружу не отдаются.
 
 ## Контракт
+
+- `POST /status/events` (приём событий мониторинга) добавлен в контракт 11.12.2026 (`0.3.0-draft`). Контрактная проверка этого эндпоинта в `StatusEventIT` пока не подключена (тесты идут через `mvc.perform`) — при следующей правке тестов обернуть в `perform(...)`.
 
 - Реализуем то, что написано в спецификации: путь, метод, поля, коды ошибок.
 - Поля, которых нет в спецификации, в ответ не добавляем. Нужное поле — PR в спецификацию.
@@ -137,6 +144,8 @@ ru.tpu.oko/
 - Enum в PostgreSQL не создаём. Используем `text` с `CHECK`.
 
 ## Тесты — обязательно
+
+**Фактическое покрытие на 11.12.2026:** `RatingIntakeIT` (21), `CatalogIT` (19), `AuthFlowIT` (11), `PasswordLoginIT` (9), `WidgetIT` (6), `StatusEventIT` (5), `StatsIT` (4). Контрактные проверки выполняются для запросов через `IntegrationTest.perform(...)` (swagger-request-validator, `additionalProperties` игнорируются). Ещё нет: отказ SSO (503 без провайдера) на живом стеке, 429 на приёме оценок интеграционно, 413/400 от nginx, нагрузочного прогона, e2e панели.
 
 Юнит-тесты:
 - подсчёт среднего, индекса, гистограммы, `lowSample`;
