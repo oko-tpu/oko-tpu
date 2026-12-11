@@ -1,17 +1,17 @@
 # ОКО ТПУ: структура БД (PostgreSQL, MVP)
 
-Структура следует разделу 5 архитектуры, с уточнениями, которые появились при проектировании таблиц.
+**Актуально на 11.12.2026.** Схема создаётся миграциями Flyway `V1__init.sql` и `V2__monitoring_events.sql` (`backend/src/main/resources/db/migration/`). Этот документ повторяет миграции один в один; при расхождении правы миграции. Применённую миграцию не правим — только новая `V{n+1}`.
 
 ## Общие принципы
 
 - Все идентификаторы `bigint` (`generated always as identity`), даты и время `timestamptz`, кроме дня агрегата: там `date`.
-- Перечисления делаем через `text` с `CHECK`, а не через `ENUM` PostgreSQL. Так новый статус добавляется миграцией без пересоздания типа.
-- Внешние ключи с `ON DELETE RESTRICT`. Удаление продукта мягкое: статус `archived`, физически данные не стираем.
-- Схема меняется только миграциями Flyway: `V1__init.sql`, `V2__...` и так далее.
+- Перечисления — `text` с `CHECK`, не `ENUM` PostgreSQL: новый статус добавляется миграцией без пересоздания типа.
+- Внешние ключи по умолчанию `ON DELETE RESTRICT`. Удаление продукта мягкое: статус `archived`, физически данные не стираем.
+- Админы задаются конфигом (`OKO_ADMIN_LOGINS`, логин входа по паролю `OKO_ADMIN_LOGIN`); колонки `is_admin` нет.
+- Сессий в БД нет: `HttpSession` живёт в памяти приложения.
+- Flyway автоматически не откатывается: автообновление на VPS допустимо только с обратно совместимыми миграциями.
 
-## Таблицы
-
-### Пользователи и владельцы
+## V1: пользователи и владельцы
 
 ```sql
 CREATE TABLE app_user (
@@ -21,11 +21,7 @@ CREATE TABLE app_user (
     email       text,
     created_at  timestamptz NOT NULL DEFAULT now()
 );
-```
 
-Админы ЦЭУ задаются конфигом (`OKO_ADMIN_LOGINS` и логин входа по паролю `OKO_ADMIN_LOGIN`), поэтому колонки `is_admin` нет: иначе было бы два источника правды.
-
-```sql
 CREATE TABLE product (
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name         text NOT NULL CHECK (length(name) BETWEEN 2 AND 200),
@@ -37,23 +33,22 @@ CREATE TABLE product (
     created_at   timestamptz NOT NULL DEFAULT now(),
     updated_at   timestamptz NOT NULL DEFAULT now()
 );
+-- Уникальность URL только у неархивных продуктов: после архивации можно завести такой же заново.
 CREATE UNIQUE INDEX product_url_uq ON product (lower(url)) WHERE status <> 'archived';
-```
 
-Уникальность URL только у неархивных продуктов: после архивации можно завести такой же заново.
-
-```sql
 CREATE TABLE product_owner (
     product_id  bigint NOT NULL REFERENCES product(id),
     user_id     bigint NOT NULL REFERENCES app_user(id),
     added_at    timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (product_id, user_id)
 );
+-- Список «моих продуктов» для владельца (добавлен в V1 сверх db.md-проекта).
+CREATE INDEX product_owner_user_idx ON product_owner (user_id);
 ```
 
-Правило «минимум один владелец» проверяем в сервисе. На уровне БД его сделать сложно (нужен триггер), а в MVP достаточно проверки в коде плюс тест.
+Правило «минимум один владелец» проверяется в сервисе в транзакции с `SELECT ... FOR UPDATE` по строке `product`; нарушение — `409 LAST_OWNER`. На уровне БД триггер не делаем.
 
-### Сервисы
+## V1: сервисы
 
 ```sql
 CREATE TABLE service (
@@ -66,21 +61,22 @@ CREATE TABLE service (
                     CHECK (status IN ('active', 'archived')),
     created_at      timestamptz NOT NULL DEFAULT now()
 );
+-- Одна проверка мониторинга не может относиться к двум сервисам.
 CREATE UNIQUE INDEX service_monitoring_uq ON service (monitoring_ref)
     WHERE monitoring_ref IS NOT NULL;
 CREATE INDEX service_product_idx ON service (product_id);
 ```
 
-`monitoring_ref` уникален глобально, потому что одна проверка мониторинга не может относиться к двум сервисам. Если у них будет справочник, поле станет внешним ключом на их ID.
+`monitoring_ref` уникален глобально. Регистр и символы значимы: `portal-http` и `portal-tcp` — разные ресурсы. При смене `monitoring_ref` текущая лампочка сбрасывается до данных по новому идентификатору; история в `monitoring_event` остаётся.
 
-### Ключи и разрешённые сайты
+## V1: ключи и разрешённые сайты
 
 ```sql
 CREATE TABLE api_key (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     product_id  bigint NOT NULL REFERENCES product(id),
     key_type    text NOT NULL CHECK (key_type IN ('public', 'secret')),
-    key_prefix  text NOT NULL,                  -- pk_/sk_ и 8 символов ключа (11 всего), для отображения
+    key_prefix  text NOT NULL,                  -- pk_/sk_ и 8 символов (11 всего) для списка
     key_hash    bytea NOT NULL UNIQUE,          -- SHA-256 от ключа, сам ключ не хранится
     created_by  bigint NOT NULL REFERENCES app_user(id),
     created_at  timestamptz NOT NULL DEFAULT now(),
@@ -91,14 +87,14 @@ CREATE INDEX api_key_product_idx ON api_key (product_id) WHERE revoked_at IS NUL
 CREATE TABLE allowed_origin (
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     product_id  bigint NOT NULL REFERENCES product(id),
-    origin      text NOT NULL,                  -- например https://lk.tpu.ru
+    origin      text NOT NULL,                  -- канонизированный, например https://lk.tpu.ru
     UNIQUE (product_id, origin)
 );
 ```
 
-Ключ ищется по хэшу, поэтому `key_hash` индексирован через `UNIQUE`. Публичный ключ тоже хранится как хэш: он не секрет, но так единообразнее, а перевыпуск работает одинаково для обоих типов. Для `key_prefix` подойдёт ровно префикс, по которому разработчик узнает нужный ключ в списке.
+Ключ ищется по хэшу (`key_hash UNIQUE`). Публичный ключ тоже хранится как хэш: он не секрет, но перевыпуск работает одинаково для обоих типов, а потерянный ключ не восстанавливается. Origin приводится к виду, в котором браузер шлёт `Origin`: схема и хост в нижнем регистре, порт по умолчанию убирается (`https://LK.tpu.ru:443` → `https://lk.tpu.ru`).
 
-### Настройки виджета
+## V1: настройки виджета
 
 ```sql
 CREATE TABLE widget_settings (
@@ -113,9 +109,9 @@ CREATE TABLE widget_settings (
 );
 ```
 
-Настройки отдельной таблицей, а не колонками в `product`: виджет читает их часто, а у продукта они меняются редко.
+Строка создаётся вместе с продуктом (значения по умолчанию). Отдельной таблицей, а не колонками в `product`: виджет читает настройки часто.
 
-### Оценки
+## V1: оценки
 
 ```sql
 CREATE TABLE rating (
@@ -125,7 +121,7 @@ CREATE TABLE rating (
     score        smallint NOT NULL CHECK (score BETWEEN 1 AND 5),
     scale_max    smallint NOT NULL DEFAULT 5 CHECK (scale_max >= score),
     comment      text CHECK (length(comment) <= 500),
-    rater_hash   bytea NOT NULL,                         -- HMAC от идентификатора, не ФИО
+    rater_hash   bytea NOT NULL,                         -- HMAC-SHA256 от идентификатора
     rater_role   text CHECK (rater_role IN ('student', 'staff', 'unknown')),
     page_path    text CHECK (length(page_path) <= 500),
     version      text CHECK (length(version) <= 50),
@@ -139,21 +135,20 @@ CREATE INDEX rating_service_time_idx ON rating (service_id, created_at DESC)
 CREATE INDEX rating_dedup_idx ON rating (product_id, rater_hash, created_at DESC);
 ```
 
-Пояснения к полям:
-- `scale_max` нужен, чтобы NPS 0–10 можно было добавить без переделки. Сейчас всегда 5.
-- `rater_hash` — `bytea` фиксированной длины. Индекс `rating_dedup_idx` нужен для проверки «одна оценка за 14 дней».
-- `comment` ограничен 500 символами. Экранирование делаем при выводе, в БД текст хранится как есть.
-- Таблица растёт медленно (десятки тысяч строк в год). Партиционирование по годам не нужно в MVP, но стоит заложить, если объём вырастет.
+- `scale_max` нужен, чтобы шкалу 0–10 можно было добавить без переделки. Сейчас всегда 5.
+- `comment` ≤ 500 символов, в БД хранится как есть, экранирование — при выводе.
+- `rating_dedup_idx` не уникальный: от гонки двух параллельных запросов одного человека защищает `pg_advisory_xact_lock` по `(product_id, rater_hash)` в транзакции приёма, а не индекс.
+- Таблица растёт медленно (десятки тысяч строк в год); партиционирование в MVP не нужно.
 
-### Агрегат
+## V1: агрегат
 
 ```sql
 CREATE TABLE rating_daily (
     product_id   bigint NOT NULL REFERENCES product(id),
     service_id   bigint NOT NULL DEFAULT 0,   -- 0 = весь продукт
     day          date   NOT NULL,             -- день по Томску
-    cnt          integer  NOT NULL DEFAULT 0,
-    sum_score    integer  NOT NULL DEFAULT 0,
+    cnt          integer NOT NULL DEFAULT 0,
+    sum_score    integer NOT NULL DEFAULT 0,
     c1 integer NOT NULL DEFAULT 0,
     c2 integer NOT NULL DEFAULT 0,
     c3 integer NOT NULL DEFAULT 0,
@@ -163,13 +158,9 @@ CREATE TABLE rating_daily (
 );
 ```
 
-Здесь важная деталь. В архитектуре `service_id` nullable, но в первичном ключе нулевые значения недопустимы. Поэтому используем `0` как «весь продукт». Тогда при каждой оценке обновляются две строки: одна для сервиса (если он указан) и одна с `service_id = 0`. Это даёт быстрые графики и по продукту, и по сервису.
+`service_id` nullable в первичном ключе недопустим, поэтому «весь продукт» — это `0`. При каждой оценке обновляются до двух строк: `(product_id, 0, day)` всегда и `(product_id, service_id, day)`, если сервис указан. Обновление — `INSERT ... ON CONFLICT DO UPDATE` в той же транзакции, что и вставка оценки. Сумма по `rating` и сумма по `rating_daily` сверяются отдельным тестом.
 
-Обновление делаем через `INSERT ... ON CONFLICT DO UPDATE` в той же транзакции, что и вставка оценки.
-
-Почему не `count(*)` по `rating`: при росте данных панель будет тормозить. Агрегат даёт ответ за миллисекунды.
-
-### Релизы
+## V1: релизы
 
 ```sql
 CREATE TABLE release_mark (
@@ -186,20 +177,20 @@ CREATE TABLE release_mark (
 CREATE INDEX release_product_time_idx ON release_mark (product_id, released_at);
 ```
 
-Окна «до/после» не хранятся, их считаем на лету из `rating_daily` по `released_at`. Так правило обрезки окна (с двух сторон: предыдущий и следующий релиз) меняется без миграции данных.
+Таблица готова, **модуль релизов в backend не реализован** (пакет `releases` пуст). Окна «до/после» планируется считать на лету из `rating_daily`, поэтому правил обрезки в данных нет.
 
-### Мониторинг
+## V1: мониторинг (последний статус и история)
 
 ```sql
-CREATE TABLE service_status (            -- последнее известное состояние
+CREATE TABLE service_status (            -- последнее известное состояние, одна строка на сервис
     service_id   bigint PRIMARY KEY REFERENCES service(id),
     status       text NOT NULL CHECK (status IN ('up', 'down', 'unknown')),
     response_ms  integer CHECK (response_ms >= 0),
-    checked_at   timestamptz NOT NULL,
+    checked_at   timestamptz NOT NULL,   -- время проверки (из события), не получения
     received_at  timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE service_status_log (        -- история для процента доступности
+CREATE TABLE service_status_log (        -- история смен состояния (для будущего процента доступности)
     id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     service_id   bigint NOT NULL REFERENCES service(id),
     status       text NOT NULL CHECK (status IN ('up', 'down', 'unknown')),
@@ -207,23 +198,14 @@ CREATE TABLE service_status_log (        -- история для процент
     checked_at   timestamptz NOT NULL
 );
 CREATE INDEX service_status_log_idx ON service_status_log (service_id, checked_at DESC);
-
-Для push-интеграции мониторинга Flyway `V2__monitoring_events.sql` добавляет журнал
-`monitoring_event(event_id PK, resource_id, payload jsonb, checked_at, event_type,
-service_id nullable, received_at)`. Журнал хранит все принятые события, включая
-непривязанные к сервису; уникальный `event_id` обеспечивает идемпотентность.
-В `service_status` добавлено поле `event_type`, чтобы при одинаковом `checked_at`
-переход `STATUS_CHANGED` не мог быть отменён `HEARTBEAT`.
 ```
 
-Две таблицы, потому что у них разные задачи. `service_status` отвечает на вопрос «жив ли сейчас», это одна строка на сервис. `service_status_log` хранит историю для процента доступности и графика отклика. Её придётся периодически чистить: например, держать 90 дней, а старше удалять. Если их API сам отдаёт историю, таблицу лога можно не делать.
+`service_status` отвечает на вопрос «жив ли сейчас»; `service_status_log` — история для процента доступности (пока не считается). Запись в лог добавляется только при смене статуса. Периодическая чистка лога — не реализована; решение о сроке хранения (например, 90 дней) — за заказчиком.
 
-Если мониторинг отдаёт только текущий статус, `service_status_log` надо отложить, и процент доступности убрать из MVP.
-
-### Служебное
+## V1: служебное
 
 ```sql
-CREATE TABLE audit_log (                 -- кто что менял (ключи, владельцы, архивация)
+CREATE TABLE audit_log (                 -- кто что менял: ключи, владельцы, продукт
     id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     user_id     bigint REFERENCES app_user(id),
     action      text NOT NULL,
@@ -234,17 +216,47 @@ CREATE TABLE audit_log (                 -- кто что менял (ключи
 );
 ```
 
-Не в `architecture.md`, но полезно: через месяц спросят, кто перевыпустил ключ или добавил владельца. В `details` не пишем текст оценок и персональные данные.
+Пишут `KeyService`, `OwnerService`, `ProductService`, `OriginService`. В `details` нет текстов оценок и персональных данных.
 
-## Что вынести в код, а не в БД
+## V2: журнал push-событий мониторинга
 
-- Лимит «одна оценка за 14 дней» проверяется запросом по `rating_dedup_idx`, отдельной таблицы не нужно.
-- Лимиты запросов (частота на ключ и IP) храним в памяти приложения. В MVP на одном сервере этого достаточно. Если понадобится общий лимит на несколько экземпляров, тогда Redis.
-- Сессии ОКО: либо `spring_session` в PostgreSQL, либо подписанные cookie. Таблицу сессий сами не пишем.
+`monitoring_event` — это **входящие** события от отправителя мониторинга. Обратного канала (наш опрос их API)
+нет: таблица заполняется только через `POST /api/v1/status/events`. Если Pull API появится, его данные будут
+проходить ту же логику применения (обновление `service_status` только более новой проверкой), а журнал останется
+журналом доставленных событий.
 
-## Открытые вопросы к структуре
 
-1. ~~Нужен ли `is_admin` в `app_user`~~ — решено: убран, админы только в конфиге.
-2. **Есть ли у мониторинга история?** От этого зависит `service_status_log`.
-3. **Срок хранения `rating` и `audit_log`.** Пока ничего не удаляем. Нужно решение с заказчиком.
-4. **Дедупликация через `rater_hash`** работает только если идентификатор стабилен. До SSO это cookie браузера, поэтому повторы возможны. Это уже описано в архитектуре.
+```sql
+-- Persistent receipt and idempotency ledger for at-least-once monitoring delivery.
+CREATE TABLE monitoring_event (
+    event_id     uuid PRIMARY KEY,
+    resource_id  text NOT NULL,
+    payload      jsonb NOT NULL,
+    checked_at   timestamptz NOT NULL,
+    event_type   text NOT NULL CHECK (event_type IN ('STATUS_CHANGED', 'HEARTBEAT')),
+    service_id   bigint REFERENCES service(id),
+    received_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX monitoring_event_unbound_idx ON monitoring_event (resource_id, checked_at)
+    WHERE service_id IS NULL;
+
+-- При равном checked_at переход STATUS_CHANGED важнее HEARTBEAT.
+ALTER TABLE service_status ADD COLUMN event_type text NOT NULL DEFAULT 'STATUS_CHANGED'
+    CHECK (event_type IN ('STATUS_CHANGED', 'HEARTBEAT'));
+```
+
+Журнал хранит все принятые события, включая непривязанные к сервису. Уникальный `event_id` обеспечивает идемпотентность: повтор с тем же содержимым — `200 duplicate`, с другим — `409`. Автоматической очистки журнала нет: так повтор после длительного простоя остаётся идемпотентным. Неизвестный `resource_id` привязывается к сервису позже — при создании сервиса или назначении `monitoring_ref`.
+
+## Что вынесено в код, а не в БД
+
+- Лимит «одна оценка за 14 дней» — запрос по `rating_dedup_idx` под advisory-lock, отдельной таблицы нет.
+- Лимиты частоты — в памяти приложения (MVP, один экземпляр). Для нескольких экземпляров понадобится Redis.
+- Сессии — в памяти приложения; после рестарта backend все входят заново.
+- Секреты (HMAC-секрет, токен мониторинга, пароль админа) — только в переменных окружения; в БД не лежат.
+
+## Что нужно решить
+
+1. **Срок хранения `rating` и `audit_log`** — ничего не удаляем, нужно решение заказчика.
+2. **Срок хранения `service_status_log` и `monitoring_event`** — журналы растут бесконечно; предложение: 90 дней для лога статусов, 180 дней для журнала событий (после согласования).
+3. **Автобэкап** — `pg_dump` ежедневно, хранение 14 дней, копия вне VPS (сейчас только инструкция в `deploy/README.md`).
+4. **Дедупликация через `rater_hash`** работает только при стабильном идентификаторе; до SSO оценивающих это UUID браузера, поэтому повторы возможны — это осознанное решение MVP.
