@@ -1,9 +1,13 @@
 openapi: 3.0.3
 info:
   title: ОКО ТПУ — REST API
-  version: 0.2.0-draft
+  version: 0.3.0-draft
   description: |
     Черновик API MVP по `architecture.md` и `db.md` (бэкенд-команда).
+
+    `0.3.0-draft` (11.12.2026): добавлена операция `POST /status/events` — приём push-событий мониторинга,
+    которая уже реализована в backend и описана в `docs/MONITORING_INTEGRATION.md`, но отсутствовала здесь.
+    Совместимость не ломает: новая операция, новых обязательных полей в существующих схемах нет.
 
     **Соглашения**
     - Базовый путь `/api/v1` (nginx проксирует `/api/*` в Spring Boot). Все пути ниже даны относительно него.
@@ -41,6 +45,8 @@ tags:
   - name: Приём оценок
   - name: Статистика
   - name: Отзывы
+  - name: Мониторинг
+    description: Приём push-событий от команды мониторинга (не панель)
   - name: Релизы
 
 security:
@@ -1000,6 +1006,78 @@ paths:
         '503':
           $ref: '#/components/responses/Unavailable'
 
+  # ───────────────────── События мониторинга ─────────────────────
+  /status/events:
+    post:
+      tags: [Мониторинг]
+      operationId: receiveStatusEvent
+      summary: Принять событие мониторинга (push)
+      description: |
+        Вызывается sender'ом команды мониторинга, не панелью. Аутентификация — постоянный Bearer-токен
+        `OKO_MONITORING_EVENT_TOKEN` (сравнение за постоянное время); сессии и CSRF здесь нет.
+
+        Событие сохраняется в журнал `monitoring_event` в одной транзакции. Повторная доставка с тем же
+        `event_id` и тем же содержимым не создаёт дубль (`200`, `result=duplicate`); тот же `event_id`
+        с другим содержимым — `409 CONFLICT`. По `resource_id` событие сопоставляется с сервисом по
+        уникальному `monitoring_ref`; неизвестный ресурс сохраняется и привязывается позже.
+        `service_status` обновляется только более новой проверкой; при равном `checked_at` `STATUS_CHANGED`
+        важнее `HEARTBEAT`. Если токен не задан в окружении — `503 UNAVAILABLE`, sender повторяет позже.
+
+        Формат и поведение стороны мониторинга: `docs/MONITORING_INTEGRATION.md`.
+      security:
+        - monitoringBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatusEvent'
+            example:
+              event_id: 37253074-ee80-437b-9aa1-5344fd057956
+              event_type: STATUS_CHANGED
+              resource_id: portal-http
+              resource_name: Портал ТПУ — HTTPS
+              status: DOWN
+              check_type: HTTP
+              checked_at: '2026-11-08T14:12:11.136294Z'
+              response_time_ms: 31.644
+              error: ConnectionError
+      responses:
+        '202':
+          description: Новое событие сохранено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEventAck'
+              example:
+                event_id: 37253074-ee80-437b-9aa1-5344fd057956
+                result: accepted
+        '200':
+          description: Событие уже принималось с тем же содержимым (`result=duplicate`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusEventAck'
+              example:
+                event_id: 37253074-ee80-437b-9aa1-5344fd057956
+                result: duplicate
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Bearer-токен не передан или неверен (`UNAUTHORIZED`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: '`event_id` уже использован с другим содержимым (`CONFLICT`); автоматический повтор бесполезен'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+
   # ───────────────────────── Статистика ─────────────────────────
   /products/{productId}/stats/summary:
     parameters:
@@ -1253,6 +1331,12 @@ components:
       in: header
       name: X-Api-Key
       description: Секретный ключ продукта (сервер продукта). Нельзя использовать в браузере.
+    monitoringBearer:
+      type: http
+      scheme: bearer
+      description: |-
+        Токен sender'а команды мониторинга (`OKO_MONITORING_EVENT_TOKEN`), сравнивается за постоянное время.
+        Это не ключ продукта; используется только на `POST /status/events`.
 
   parameters:
     ProductId:
@@ -1854,6 +1938,62 @@ components:
           type: string
           maxLength: 50
           nullable: true
+
+    # ── События мониторинга ──
+    StatusEvent:
+      type: object
+      description: |
+        Формат push-события команды мониторинга. Все девять полей обязательны в теле;
+        `response_time_ms` и `error` могут иметь значение `null`. Размеры: `resource_id` ≤ 255,
+        `resource_name` ≤ 500, `error` ≤ 4096 символов; тело события ≤ 16 КБ.
+      required: [event_id, event_type, resource_id, resource_name, status, check_type, checked_at, response_time_ms, error]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+          description: Уникальный идентификатор события; основа идемпотентности
+        event_type:
+          type: string
+          enum: [STATUS_CHANGED, HEARTBEAT]
+          description: Переход статуса или подтверждение живости
+        resource_id:
+          type: string
+          maxLength: 255
+          description: Идентификатор ресурса в системе мониторинга; сопоставляется с `service.monitoringRef`
+        resource_name:
+          type: string
+          maxLength: 500
+        status:
+          type: string
+          enum: [UP, DOWN, UNKNOWN]
+        check_type:
+          type: string
+          enum: [HTTP, TCP]
+        checked_at:
+          type: string
+          format: date-time
+          description: Время проверки (UTC), а не отправки
+        response_time_ms:
+          type: number
+          nullable: true
+          minimum: 0
+          description: Время ответа; ОКО округляет до целой миллисекунды (half-up)
+        error:
+          type: string
+          nullable: true
+          maxLength: 4096
+          description: Текст ошибки проверки; сохраняется в журнале, пользователю не показывается
+
+    StatusEventAck:
+      type: object
+      required: [event_id, result]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        result:
+          type: string
+          enum: [accepted, duplicate]
 
     # ── Статистика ──
     ScoreBucket:

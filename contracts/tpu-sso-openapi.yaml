@@ -1,11 +1,16 @@
 openapi: 3.0.3
 info:
   title: ТПУ — внешний SSO API, используемый ОКО
-  version: 0.1.0-draft
+  version: 0.2.0-draft
   description: |
     Контракт внешних операций oauth.tpu.ru для интеграции ОКО.
     Эти маршруты предоставляет ТПУ, а не backend ОКО. См. руководство
     [по интеграции](../docs/team/SSO_TPU_BACKEND_GUIDE.md).
+
+    `0.2.0-draft` (11.12.2026): добавлены параметры PKCE (`code_challenge`, `code_challenge_method`
+    в `/authorize`; `code_verifier` в `/access_token`), которые отправляет `TpuIdentityProvider`.
+    **Поддержка PKCE со стороны ТПУ не подтверждена** — инструкция ТПУ этих параметров не описывает;
+    до проверки на стенде считаем контракт предполагаемым (см. `docs/team/Расхождения в документах.md`, О-1).
 servers:
   - url: https://oauth.tpu.ru
     description: Внешний OAuth-сервис ТПУ
@@ -65,6 +70,21 @@ paths:
           description: Случайное значение для защиты от CSRF; должно быть проверено при возврате в ОКО.
           schema:
             type: string
+        - name: code_challenge
+          in: query
+          required: false
+          description: |-
+            PKCE. `BASE64URL(SHA-256(code_verifier))` без паддинга. ОКО отправляет всегда.
+            Поддержка этого параметра ТПУ не документирована — требует подтверждения тестом.
+          schema:
+            type: string
+        - name: code_challenge_method
+          in: query
+          required: false
+          description: PKCE-метод; ОКО использует `S256`.
+          schema:
+            type: string
+            enum: [S256]
       responses:
         '302':
           description: Редирект браузера на `redirect_uri`; параметры `code` и `state` передаются в query.
@@ -146,6 +166,14 @@ paths:
           in: query
           required: false
           description: Refresh token из предыдущего ответа; обязателен для `grant_type=refresh_token`.
+          schema:
+            type: string
+        - name: code_verifier
+          in: query
+          required: false
+          description: |-
+            PKCE-верификатор (43–128 символов) для `grant_type=authorization_code`. ОКО отправляет его
+            вместе с `code`; поддержка со стороны ТПУ не документирована — требует подтверждения тестом.
           schema:
             type: string
         - name: timestamp
