@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Собирает tests/TEST-CASES.md и tests/test-cases.csv из одного источника.
+"""Собирает docs/tests/test-cases.md и docs/tests/test-cases.csv из одного источника.
 
 Зачем: MD и CSV раньше поддерживались руками и расходились. Теперь источник —
 этот скрипт: правим данные здесь, запускаем, оба файла пересобираются.
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TESTS = ROOT / "tests"
+TESTS = ROOT / "docs" / "tests"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_cases_data import CASES, PRIORITY_ORDER, TYPES  # noqa: E402
@@ -72,7 +72,7 @@ def render_md(cases):
     out = ["# Каталог тест-кейсов ОКО ТПУ",
            "",
            "Версия 2.0 (11.12.2026). Источник правды по формату обмена — `contracts/oko-openapi.yaml`;",
-           "структура — `docs/architecture.md`, БД — `docs/db.md`. Файл собран скриптом",
+           "структура — `docs/core/architecture.md`, БД — `docs/backend/database.md`. Файл собран скриптом",
            "`tests/tools/gen-test-cases.py`, руками не править.",
            "",
            "**Приоритет:** P0 — без этого демо/выпуск нельзя; P1 — важно; P2 — желательно.",
@@ -88,7 +88,7 @@ def render_md(cases):
            "Каждый кейс — одна проверка с одним бинарным результатом. Эталон формата — раздел AUTH:",
            "предусловия, данные, пронумерованные шаги, ожидание после каждого шага, постусловия,",
            "трассировка к автотесту или контракту. Кейсы-задачи («проверить, не залипает ли»)",
-           "вынесены в `tests/RISKS-TO-VERIFY.md`, чтобы каталог оставался проверяемым.",
+           "вынесены в `docs/tests/risks-to-verify.md`, чтобы каталог оставался проверяемым.",
            "",
            "## Оглавление",
            ""]
@@ -112,7 +112,7 @@ def render_md(cases):
                 steps, md_escape(c.get("post", "—")), md_escape(c.get("auto", "—")),
             ]) + " |")
         out.append("")
-    path = TESTS / "TEST-CASES.md"
+    path = TESTS / "test-cases.md"
     path.write_text("\n".join(out), encoding="utf-8")
     return path
 
