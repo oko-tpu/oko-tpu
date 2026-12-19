@@ -1,5 +1,5 @@
 // Сборка виджета: widget/src → widget/dist (минификация, ES2017) + проверка веса.
-// Лимиты из frontend/CLAUDE.md: loader.js ≤ 10 КБ gzip, весь виджет ≤ 30 КБ gzip.
+// Лимиты из AGENTS.md: loader.js ≤ 10 КБ gzip, весь виджет ≤ 30 КБ gzip.
 import { build, transform } from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';

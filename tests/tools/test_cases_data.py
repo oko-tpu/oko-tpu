@@ -287,7 +287,7 @@ CASES = [
         ],
         "expected": "Обмен проходит по спецификации ТПУ; PKCE-верификатор отправляется; секреты не в логах",
         "post": "—",
-        "auto": "TpuIdentityProvider (TOKEN, GET), deploy/TPU_SSO_SETUP.md"
+        "auto": "TpuIdentityProvider (TOKEN, GET), docs/deploy/tpu-sso-setup.md"
     },
     {
         "id": "SSO-04",
@@ -372,7 +372,7 @@ CASES = [
         ],
         "expected": "Секреты только в .env backend; в git, CI, frontend и чате их нет",
         "post": "—",
-        "auto": "deploy/TPU_SSO_SETUP.md; .gitignore"
+        "auto": "docs/deploy/tpu-sso-setup.md; .gitignore"
     },
     {
         "id": "PROD-01",
@@ -603,7 +603,7 @@ CASES = [
         "pre": "Продукт «QA-продукт» с одним владельцем; в ОКО входили минимум два пользователя",
         "data": "Логин владельца, входившего в ОКО",
         "post": "Список владельцев восстановлен; продукт без владельца не остаётся",
-        "auto": "backend/CLAUDE.md (FOR UPDATE)"
+        "auto": "AGENTS.md (FOR UPDATE)"
     },
     {
         "id": "OWN-04",
@@ -633,7 +633,7 @@ CASES = [
         "pre": "Продукт «QA-продукт» с одним владельцем; в ОКО входили минимум два пользователя",
         "data": "Логин владельца, входившего в ОКО",
         "post": "Список владельцев восстановлен; продукт без владельца не остаётся",
-        "auto": "CLAUDE.md «Безопасность»"
+        "auto": "AGENTS.md «Безопасность»"
     },
     {
         "id": "KEY-01",
@@ -755,7 +755,7 @@ CASES = [
         "pre": "Продукт «QA-продукт» активен, вкладка «Интеграция» открыта",
         "data": "pk_… / sk_… из вкладки «Интеграция»",
         "post": "Выпущенные в кейсе ключи отозваны; тестовый ключ сохранён для следующих кейсов",
-        "auto": "frontend/CLAUDE.md"
+        "auto": "AGENTS.md"
     },
     {
         "id": "KEY-09",
@@ -770,7 +770,7 @@ CASES = [
         "pre": "Продукт «QA-продукт» активен, вкладка «Интеграция» открыта",
         "data": "pk_… / sk_… из вкладки «Интеграция»",
         "post": "Выпущенные в кейсе ключи отозваны; тестовый ключ сохранён для следующих кейсов",
-        "auto": "deploy/nginx/oko.conf; backend/CLAUDE.md"
+        "auto": "deploy/nginx/oko.conf; AGENTS.md"
     },
     {
         "id": "KEY-10",
@@ -785,7 +785,7 @@ CASES = [
         "pre": "Продукт «QA-продукт» активен, вкладка «Интеграция» открыта",
         "data": "pk_… / sk_… из вкладки «Интеграция»",
         "post": "Выпущенные в кейсе ключи отозваны; тестовый ключ сохранён для следующих кейсов",
-        "auto": "docs/db.md"
+        "auto": "docs/backend/database.md"
     },
     {
         "id": "KEY-11",
@@ -984,7 +984,7 @@ CASES = [
         "pre": "Продукт «QA-продукт» активен, вкладка «Сервисы» открыта",
         "data": "Сервис «Сайт», monitoringRef qa-svc-1",
         "post": "Тестовые сервисы архивированы",
-        "auto": "docs/MONITORING_INTEGRATION.md §2"
+        "auto": "docs/backend/monitoring-integration.md §2"
     },
     {
         "id": "RATE-01",
@@ -1532,7 +1532,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Локально запущен npm run demo (панель :5173, тестовые сайты :5500/:5501/:5502); продукт с pk_… и разрешёнными сайтами",
         "data": "pk_… продукта, сайт http://localhost:5500",
         "post": "Состояние тестовых страниц и localStorage восстановлено",
-        "auto": "frontend/CLAUDE.md"
+        "auto": "AGENTS.md"
     },
     {
         "id": "WID-15",
@@ -1547,7 +1547,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Локально запущен npm run demo (панель :5173, тестовые сайты :5500/:5501/:5502); продукт с pk_… и разрешёнными сайтами",
         "data": "pk_… продукта, сайт http://localhost:5500",
         "post": "Состояние тестовых страниц и localStorage восстановлено",
-        "auto": "frontend/CLAUDE.md"
+        "auto": "AGENTS.md"
     },
     {
         "id": "WID-16",
@@ -1592,7 +1592,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Локально запущен npm run demo (панель :5173, тестовые сайты :5500/:5501/:5502); продукт с pk_… и разрешёнными сайтами",
         "data": "pk_… продукта, сайт http://localhost:5500",
         "post": "Состояние тестовых страниц и localStorage восстановлено",
-        "auto": "frontend/CLAUDE.md"
+        "auto": "AGENTS.md"
     },
     {
         "id": "WID-19",
@@ -1685,7 +1685,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Продукт с известным набором оценок (см. «Данные»); админ или владелец вошёл",
         "data": "Оценки 5,4,3,1 от разных raterId",
         "post": "Отправленные в кейсе оценки учтены в агрегатах",
-        "auto": "CLAUDE.md"
+        "auto": "AGENTS.md"
     },
     {
         "id": "STAT-05",
@@ -2144,7 +2144,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Sender команды мониторинга настроен на ОКО; доступ к контейнеру мониторинга",
         "data": "Серия событий STATUS_CHANGED за время простоя ОКО",
         "post": "Лампочка соответствует последнему по checked_at событию",
-        "auto": "MONITORING_INTEGRATION.md §5.6"
+        "auto": "monitoring-integration.md §5.6"
     },
     {
         "id": "MON-11",
@@ -2161,8 +2161,8 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "expected": "Маршрут «мониторинг → ОКО» работает: DNS, TLS и 401/202 подтверждают достижимость защищённого endpoint. Обратный опрос из ОКО не входит в сценарий первой интеграции",
         "pre": "Известен домен ОКО; доступ с машины отправителя (или её аналога)",
         "data": "POST без токена и с токеном",
-        "post": "Договорённость с командой мониторинга зафиксирована в MONITORING_INTEGRATION.md",
-        "auto": "docs/MONITORING_INTEGRATION.md §1, §5"
+        "post": "Договорённость с командой мониторинга зафиксирована в monitoring-integration.md",
+        "auto": "docs/backend/monitoring-integration.md §1, §5"
     },
     {
         "id": "MON-12",
@@ -2192,7 +2192,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "OKO_MONITORING_EVENT_TOKEN задан; сервис с monitoringRef существует; часы синхронизированы",
         "data": "event_id UUID v4, resource_id qa-svc-1, checked_at UTC",
         "post": "Журнал monitoring_event содержит только события кейса",
-        "auto": "backend/CLAUDE.md"
+        "auto": "AGENTS.md"
     },
     {
         "id": "MON-14",
@@ -2306,7 +2306,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Стенд или локальный backend; учётные записи админа и владельца",
         "data": "Нагрузки: <script>, ' OR 1=1 --, чужие id, 169.254.169.254",
         "post": "Ничего не изменилось вне тестового продукта",
-        "auto": "backend/CLAUDE.md; UrlFormat"
+        "auto": "AGENTS.md; UrlFormat"
     },
     {
         "id": "SEC-06",
@@ -2336,7 +2336,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Стенд или локальный backend; учётные записи админа и владельца",
         "data": "Нагрузки: <script>, ' OR 1=1 --, чужие id, 169.254.169.254",
         "post": "Ничего не изменилось вне тестового продукта",
-        "auto": "frontend/CLAUDE.md"
+        "auto": "AGENTS.md"
     },
     {
         "id": "SEC-08",
@@ -2381,7 +2381,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Стенд или локальный backend; учётные записи админа и владельца",
         "data": "Нагрузки: <script>, ' OR 1=1 --, чужие id, 169.254.169.254",
         "post": "Ничего не изменилось вне тестового продукта",
-        "auto": "backend/CLAUDE.md «Данные и внешние запросы»"
+        "auto": "AGENTS.md «Данные и внешние запросы»"
     },
     {
         "id": "SEC-11",
@@ -2471,7 +2471,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Стенд или локальный backend; учётные записи админа и владельца",
         "data": "Нагрузки: <script>, ' OR 1=1 --, чужие id, 169.254.169.254",
         "post": "Ничего не изменилось вне тестового продукта",
-        "auto": "CLAUDE.md"
+        "auto": "AGENTS.md"
     },
     {
         "id": "SEC-17",
@@ -2521,7 +2521,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Панель открыта, профиль dev или стенд; админ вошёл",
         "data": "Название 200 символов, комментарий со скриптом, 1000+ оценок",
         "post": "Данные кейса убраны из демо-продуктов",
-        "auto": "frontend/CLAUDE.md"
+        "auto": "AGENTS.md"
     },
     {
         "id": "UI-03",
@@ -2554,7 +2554,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Панель открыта, профиль dev или стенд; админ вошёл",
         "data": "—",
         "post": "Данные кейса убраны из демо-продуктов",
-        "auto": "frontend/CLAUDE.md"
+        "auto": "AGENTS.md"
     },
     {
         "id": "UI-05",
@@ -2844,7 +2844,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Доступ к репозиторию, CI и VPS; заполнен deploy/.env",
         "data": "deploy/.env по образцу .env.example",
         "post": "Стенд в рабочем состоянии, таймер автообновления в нужном режиме",
-        "auto": "deploy/README.md"
+        "auto": "docs/deploy/deployment-guide.md"
     },
     {
         "id": "OPS-03",
@@ -2891,7 +2891,7 @@ WHERE coalesce(d.cnt, 0)       <> coalesce(r.cnt, 0)
         "pre": "Доступ к репозиторию, CI и VPS; заполнен deploy/.env",
         "data": "Коммит в dev; таймер oko-pull активен",
         "post": "Стенд в рабочем состоянии, таймер автообновления в нужном режиме",
-        "auto": "deploy/VPS_AUTO_UPDATE.md"
+        "auto": "docs/deploy/vps-auto-update.md"
     },
     {
         "id": "OPS-06",

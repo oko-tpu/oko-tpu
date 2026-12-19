@@ -1,3 +1,5 @@
+> Справочный материал. Текущее состояние и инструкции запуска — в [обзоре проекта](../core/project-overview.md).
+
 # Единая авторизация ТПУ: руководство для backend и OpenAPI
 
 **Проект:** ОКО ТПУ  
@@ -585,8 +587,7 @@ URL можно зафиксировать в конфигурации прило
 
 Внутренние источники проекта ОКО:
 
-- `docs/team/Выжимка SSO для ОКО.md`;
-- `docs/team/Документация SSO ТПУ.md`;
+- `docs/backend/tpu-sso-reference.md`;
 - `backend/src/main/java/ru/tpu/oko/auth/api/AuthController.java`;
 - `backend/src/main/java/ru/tpu/oko/auth/service/IdentityProvider.java`;
 - `backend/src/main/java/ru/tpu/oko/auth/service/LoginService.java`;

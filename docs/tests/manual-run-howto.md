@@ -49,7 +49,7 @@ curl -s localhost/actuator/health     # ждём 200
 | Ловушка | Что делать |
 |---|---|
 | **Стенд не умеет SSO** | `docker-compose.yml` не передаёт `OKO_TPU_CLIENT_ID/SECRET`. `AUTH-13`, `SSO-*` → сразу ставь **Заблокирован**, не пытайся настроить |
-| **Статика не собрана** | Панель и виджет берутся из `../../deploy/static`. Если панель не открывается — сначала `cd frontend && npm run build:deploy` и скопировать в `deploy/static` (см. `deploy/README.md`) |
+| **Статика не собрана** | Панель и виджет берутся из `../../deploy/static`. Если панель не открывается — сначала `cd frontend && npm run build:deploy` и скопировать в `deploy/static` (см. `docs/deploy/deployment-guide.md`) |
 | **Порт занят** | `OKO_HTTP_PORT=8081` в `.env` |
 | **`/v3/api-docs` открыт** | Это **нормально для dev**, проверка закрытости — только на `prod`-профиле. Не записывай как баг на локальном стенде |
 | **Сбросить всё** | `docker compose down -v && docker compose up -d` (удалит БД) |
