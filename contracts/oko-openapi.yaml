@@ -6,7 +6,7 @@ info:
     Черновик API MVP по `architecture.md` и `db.md` (бэкенд-команда).
 
     `0.3.0-draft` (11.12.2026): добавлена операция `POST /status/events` — приём push-событий мониторинга,
-    которая уже реализована в backend и описана в `docs/MONITORING_INTEGRATION.md`, но отсутствовала здесь.
+    которая уже реализована в backend и описана в `docs/backend/monitoring-integration.md`, но отсутствовала здесь.
     Совместимость не ломает: новая операция, новых обязательных полей в существующих схемах нет.
 
     **Соглашения**
@@ -1023,7 +1023,7 @@ paths:
         `service_status` обновляется только более новой проверкой; при равном `checked_at` `STATUS_CHANGED`
         важнее `HEARTBEAT`. Если токен не задан в окружении — `503 UNAVAILABLE`, sender повторяет позже.
 
-        Формат и поведение стороны мониторинга: `docs/MONITORING_INTEGRATION.md`.
+        Формат и поведение стороны мониторинга: `docs/backend/monitoring-integration.md`.
       security:
         - monitoringBearer: []
       requestBody:

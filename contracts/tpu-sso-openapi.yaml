@@ -5,12 +5,12 @@ info:
   description: |
     Контракт внешних операций oauth.tpu.ru для интеграции ОКО.
     Эти маршруты предоставляет ТПУ, а не backend ОКО. См. руководство
-    [по интеграции](../docs/team/SSO_TPU_BACKEND_GUIDE.md).
+    [по интеграции](../docs/backend/tpu-sso-backend-guide.md).
 
     `0.2.0-draft` (11.12.2026): добавлены параметры PKCE (`code_challenge`, `code_challenge_method`
     в `/authorize`; `code_verifier` в `/access_token`), которые отправляет `TpuIdentityProvider`.
     **Поддержка PKCE со стороны ТПУ не подтверждена** — инструкция ТПУ этих параметров не описывает;
-    до проверки на стенде считаем контракт предполагаемым (см. `docs/team/Расхождения в документах.md`, О-1).
+    до проверки на стенде считаем контракт предполагаемым (см. `docs/core/requirements-discrepancies.md`, О-1).
 servers:
   - url: https://oauth.tpu.ru
     description: Внешний OAuth-сервис ТПУ

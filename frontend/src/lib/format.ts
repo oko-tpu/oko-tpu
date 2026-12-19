@@ -1,4 +1,4 @@
-// Правила подсчёта и отображения из «Исследование и требования» и корневого CLAUDE.md.
+// Правила подсчёта и отображения: AGENTS.md и contracts/oko-openapi.yaml.
 // Сами числа (средняя, индекс, lowSample) считает backend; здесь только показ.
 import type { ProductHealthStatus, RatingStats } from '../api/types';
 
