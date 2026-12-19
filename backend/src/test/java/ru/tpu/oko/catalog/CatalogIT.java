@@ -95,7 +95,7 @@ class CatalogIT extends IntegrationTest {
                 .andExpect(jsonPath("$.items[0].status").value("archived"));
         perform(get(API + "/products").with(as(OWNER)).param("status", "active", "archived"))
                 .andExpect(jsonPath("$.totalItems").value(2));
-        // В спецификации у listProducts нет ответа 400 (см. docs/team/Расхождения в документах.md),
+        // В спецификации у listProducts нет ответа 400 (см. docs/core/requirements-discrepancies.md),
         // поэтому здесь без проверки контракта.
         mvc.perform(get(API + "/products").with(as(OWNER)).param("status", "deleted"))
                 .andExpect(status().isBadRequest())
