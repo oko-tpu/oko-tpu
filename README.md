@@ -5,7 +5,7 @@
 | Поле                | Значение               |
 | ------------------- | ---------------------- |
 | Наставник           | Максимова Алина Алексеевна       |
-| Репозиторий CodeLab | https://codelab.tpu.ru/tpuprojects/oko-tpu |
+| Репозиторий CodeLab | https://codelab.tpu.ru/oko/oko-tpu |
 | Демо                | https://oko.red.tpu.ru |
 
 ## Команда
