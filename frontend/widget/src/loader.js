@@ -113,7 +113,7 @@
         if (m.position === 'bottom-left') css(frame, { left: '12px', right: 'auto' });
         css(frame, { visibility: 'visible' });
       } else if (m.oko === 'resize') {
-        var h = Math.min(Math.max(Number(m.height) || 0, 0), 600);
+        var h = Math.min(Math.max(Number(m.height) || 0, 0), 760);
         css(frame, { height: h + 'px' });
       } else if (m.oko === 'close' || m.oko === 'hide') {
         remove();

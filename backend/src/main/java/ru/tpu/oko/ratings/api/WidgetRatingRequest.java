@@ -1,9 +1,12 @@
 package ru.tpu.oko.ratings.api;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+
+import java.util.List;
 
 /**
  * Схема {@code WidgetRatingRequest}. Проверяется не на входе в контроллер, а после ключа, Origin и лимитов —
@@ -21,5 +24,9 @@ public record WidgetRatingRequest(
         @Size(max = 500, message = "не длиннее 500 символов")
         String pagePath,
         @Size(max = 50, message = "не длиннее 50 символов")
-        String version) {
+        String version,
+        @Size(max = 3, message = "не больше 3 ответов") @Valid
+        List<WidgetAnswer> answers,
+        @Size(max = 2, message = "не больше 2 скриншотов") @Valid
+        List<WidgetScreenshot> screenshots) {
 }

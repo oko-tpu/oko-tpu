@@ -9,6 +9,7 @@ import { ApiError } from '../../api/client';
 import { OverviewTab } from './OverviewTab';
 import { ReviewsTab } from './ReviewsTab';
 import { ReleasesTab } from './ReleasesTab';
+import { WidgetTab } from './WidgetTab';
 import { IntegrationTab } from './IntegrationTab';
 import { ServicesTab } from './ServicesTab';
 import { SettingsTab } from './SettingsTab';
@@ -17,6 +18,7 @@ const TABS = [
   { value: 'overview', label: 'Обзор' },
   { value: 'reviews', label: 'Отзывы' },
   { value: 'releases', label: 'Релизы' },
+  { value: 'widget', label: 'Виджет' },
   { value: 'integration', label: 'Интеграция' },
   { value: 'services', label: 'Сервисы' },
   { value: 'settings', label: 'Настройки' },
@@ -77,6 +79,7 @@ export function ProductPage() {
         <Tabs.Panel value="overview" pt="md"><OverviewTab productId={id} /></Tabs.Panel>
         <Tabs.Panel value="reviews" pt="md"><ReviewsTab productId={id} /></Tabs.Panel>
         <Tabs.Panel value="releases" pt="md"><ReleasesTab productId={id} /></Tabs.Panel>
+        <Tabs.Panel value="widget" pt="md"><WidgetTab productId={id} /></Tabs.Panel>
         <Tabs.Panel value="integration" pt="md"><IntegrationTab product={p} /></Tabs.Panel>
         <Tabs.Panel value="services" pt="md"><ServicesTab productId={id} /></Tabs.Panel>
         <Tabs.Panel value="settings" pt="md"><SettingsTab product={p} /></Tabs.Panel>

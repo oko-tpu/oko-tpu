@@ -34,6 +34,11 @@ public class RatingWriter {
                     "Оценка этого продукта от вас уже есть за последние " + dedupWindow.toDays() + " дней");
         }
         long id = ratings.insert(rating);
+        if (rating.attachments() != null) {
+            for (NewAttachment attachment : rating.attachments()) {
+                ratings.insertAttachment(id, attachment);
+            }
+        }
         var day = TomskTime.day(rating.createdAt());
         ratings.addToDaily(rating.productId(), RatingRepository.WHOLE_PRODUCT, day, rating.score());
         if (rating.serviceId() != null) {

@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
-  Alert, Badge, Button, Card, Code, Group, Modal, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Switch,
+  Alert, Badge, Button, Card, Code, Group, Modal, Select, Stack, Switch,
   Table, Tabs, Text, Textarea, TextInput, Title,
 } from '@mantine/core';
 import { IconAlertTriangle, IconKey } from '@tabler/icons-react';
 import {
   useCreateKey, useKeys, useOrigins, useReissueKey, useReplaceOrigins, useRevokeKey, useServices,
-  useUpdateWidgetSettings, useWidgetSettings,
 } from '../../api/hooks';
-import type { ApiKey, ApiKeyIssued, Product, WidgetSettingsInput } from '../../api/types';
+import type { ApiKey, ApiKeyIssued, Product } from '../../api/types';
 import { CopyBlock } from '../../components/CopyBlock';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States';
 import { notifyError, notifyOk } from '../../components/notify';
@@ -40,7 +39,6 @@ export function IntegrationTab({ product }: { product: Product }) {
       <OriginsCard productId={id} />
       <KeysCard productId={id} onIssued={onIssued} />
       <IssuedKeyModal issued={issued} onClose={() => setIssued(null)} />
-      <WidgetSettingsCard productId={id} />
       <ServerApiCard />
     </Stack>
   );
@@ -217,44 +215,6 @@ function IssuedKeyModal({ issued, onClose }: { issued: ApiKeyIssued | null; onCl
         </Stack>
       )}
     </Modal>
-  );
-}
-
-function WidgetSettingsCard({ productId }: { productId: number }) {
-  const settings = useWidgetSettings(productId);
-  const save = useUpdateWidgetSettings(productId);
-  const [draft, setDraft] = useState<WidgetSettingsInput | null>(null);
-  const v: WidgetSettingsInput | null = draft ?? (settings.data
-    ? { question: settings.data.question, askIntervalDays: settings.data.askIntervalDays, commentThreshold: settings.data.commentThreshold, position: settings.data.position, widgetEnabled: settings.data.widgetEnabled }
-    : null);
-  const set = <K extends keyof WidgetSettingsInput>(k: K, val: WidgetSettingsInput[K]) => v && setDraft({ ...v, [k]: val });
-
-  return (
-    <Card>
-      <Title order={4} mb="sm">Настройки виджета</Title>
-      {settings.isPending ? <LoadingState /> : settings.error ? <ErrorState error={settings.error} onRetry={() => settings.refetch()} /> : v && (
-        <Stack>
-          <Switch label="Показывать виджет" checked={v.widgetEnabled} onChange={(e) => set('widgetEnabled', e.currentTarget.checked)} />
-          <TextInput label="Вопрос" maxLength={200} value={v.question} onChange={(e) => set('question', e.currentTarget.value)} description="Например: «Как вам личный кабинет?»" />
-          <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <NumberInput label="Спрашивать не чаще, дней" min={1} max={90} value={v.askIntervalDays} onChange={(n) => set('askIntervalDays', Number(n) || 1)} />
-            <NumberInput label="Спрашивать текст при оценке ≤" min={1} max={5} value={v.commentThreshold} onChange={(n) => set('commentThreshold', Number(n) || 1)} />
-            <div>
-              <Text size="sm" fw={500} mb={4}>Положение</Text>
-              <SegmentedControl fullWidth data={[{ value: 'bottom-right', label: 'Справа' }, { value: 'bottom-left', label: 'Слева' }]}
-                value={v.position} onChange={(p) => set('position', p as WidgetSettingsInput['position'])} />
-            </div>
-          </SimpleGrid>
-          <Group justify="flex-end">
-            {draft && <Button variant="default" onClick={() => setDraft(null)}>Отменить</Button>}
-            <Button disabled={!draft || !v.question.trim()} loading={save.isPending}
-              onClick={() => save.mutate({ ...v, question: v.question.trim() }, { onSuccess: () => { setDraft(null); notifyOk('Настройки сохранены. Виджет подхватит их при следующей загрузке страницы.'); }, onError: (e) => notifyError(e) })}>
-              Сохранить
-            </Button>
-          </Group>
-        </Stack>
-      )}
-    </Card>
   );
 }
 

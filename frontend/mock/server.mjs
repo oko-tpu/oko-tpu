@@ -25,6 +25,8 @@ const LOW_SAMPLE = 20;
 const db = buildSeed();
 const sessions = new Map(); // token -> userId
 let mode = { widget: 'ok' };
+let attachmentSeq = 0;
+const MAX_SCREENSHOT_BYTES = 600 * 1024;
 
 // ───────────── утилиты ─────────────
 const nextId = (arr) => arr.reduce((m, x) => Math.max(m, x.id), 0) + 1;
@@ -126,6 +128,11 @@ const reviewView = (r) => ({
   id: r.id, score: r.score, comment: r.comment, serviceId: r.serviceId,
   serviceName: r.serviceId ? db.services.find((s) => s.id === r.serviceId)?.name ?? null : null,
   raterRole: r.raterRole, pagePath: r.pagePath, version: r.version, source: r.source, createdAt: r.createdAt,
+  answers: r.answers ?? [],
+  attachments: (r.attachments ?? []).map((a) => ({
+    id: a.id, contentType: a.contentType,
+    url: `${API}/products/${r.productId}/ratings/${r.id}/attachments/${a.id}`,
+  })),
 });
 
 // ───────────── статистика ─────────────
@@ -210,11 +217,165 @@ function validateRating(body, { raterMin }) {
   if (d.length) throw validation(d);
 }
 
+const QUESTION_ID_RE = /^[a-z0-9_-]{1,32}$/;
+
+function normalizeQuestions(input) {
+  const d = [];
+  if (input == null) return { questions: [], details: d };
+  if (!Array.isArray(input)) return { questions: [], details: [{ field: 'followUpQuestions', message: 'массив' }] };
+  if (input.length > 3) d.push({ field: 'followUpQuestions', message: 'не больше 3 вопросов' });
+  const ids = new Set();
+  const questions = [];
+  input.forEach((q, i) => {
+    const field = `followUpQuestions[${i}]`;
+    if (!q || typeof q !== 'object' || Array.isArray(q)) {
+      d.push({ field, message: 'объект' });
+      return;
+    }
+    if (typeof q.id !== 'string' || !QUESTION_ID_RE.test(q.id)) {
+      d.push({ field: `${field}.id`, message: 'только a-z, 0-9, _ и -, до 32 символов' });
+    } else if (ids.has(q.id)) {
+      d.push({ field: `${field}.id`, message: 'идентификатор уже используется' });
+    } else {
+      ids.add(q.id);
+    }
+    const prompt = typeof q.prompt === 'string' ? q.prompt.trim() : '';
+    if (!prompt || prompt.length > 200) d.push({ field: `${field}.prompt`, message: 'от 1 до 200 символов' });
+    if (q.type !== 'text' && q.type !== 'choice') d.push({ field: `${field}.type`, message: 'text или choice' });
+    if (q.required != null && typeof q.required !== 'boolean') d.push({ field: `${field}.required`, message: 'true или false' });
+    let options = [];
+    if (q.options != null) {
+      if (!Array.isArray(q.options)) {
+        d.push({ field: `${field}.options`, message: 'массив' });
+      } else if (q.options.length > 5) {
+        d.push({ field: `${field}.options`, message: 'не больше 5 вариантов' });
+      } else {
+        const seen = new Set();
+        q.options.forEach((o, j) => {
+          if (typeof o !== 'string' || !o.trim() || o.length > 80) {
+            d.push({ field: `${field}.options[${j}]`, message: 'от 1 до 80 символов' });
+          } else if (seen.has(o.trim().toLowerCase())) {
+            d.push({ field: `${field}.options[${j}]`, message: 'варианты не должны повторяться' });
+          } else {
+            seen.add(o.trim().toLowerCase());
+            options.push(o.trim());
+          }
+        });
+      }
+    }
+    if (q.type === 'text' && options.length) d.push({ field: `${field}.options`, message: 'у текстового вопроса не должно быть вариантов' });
+    if (q.type === 'choice' && (options.length < 2 || options.length > 5)) d.push({ field: `${field}.options`, message: 'нужно от 2 до 5 вариантов' });
+    questions.push({ id: q.id, prompt, type: q.type, options: q.type === 'text' ? [] : options, required: q.required === true });
+  });
+  return { questions, details: d };
+}
+
+function readWidgetAnswers(body, productId) {
+  const settings = db.widgetSettings[productId] ?? {};
+  const questions = Array.isArray(settings.followUpQuestions) ? settings.followUpQuestions : [];
+  const byId = new Map(questions.map((q) => [q.id, q]));
+  const d = [];
+  const submitted = body.answers == null ? [] : body.answers;
+  if (!Array.isArray(submitted)) throw validation([{ field: 'answers', message: 'массив' }]);
+  if (submitted.length > 3) d.push({ field: 'answers', message: 'не больше 3 ответов' });
+  const given = new Map();
+  submitted.forEach((a, i) => {
+    if (!a || typeof a !== 'object' || Array.isArray(a)) {
+      d.push({ field: `answers[${i}]`, message: 'объект' });
+      return;
+    }
+    if (typeof a.questionId !== 'string' || !byId.has(a.questionId)) {
+      d.push({ field: `answers[${i}].questionId`, message: 'такого вопроса нет' });
+      return;
+    }
+    if (given.has(a.questionId)) {
+      d.push({ field: `answers[${i}].questionId`, message: 'ответ уже передан' });
+      return;
+    }
+    if (typeof a.value !== 'string' || a.value.length > 500) {
+      d.push({ field: `answers[${i}].value`, message: 'строка до 500 символов' });
+      return;
+    }
+    const value = a.value.trim();
+    if (!value) return;
+    const question = byId.get(a.questionId);
+    if (question.type === 'choice' && !(question.options ?? []).includes(value)) {
+      d.push({ field: `answers[${i}].value`, message: 'выберите один из вариантов' });
+      return;
+    }
+    given.set(a.questionId, value);
+  });
+  questions.forEach((q) => {
+    if (q.required && !given.has(q.id)) d.push({ field: 'answers', message: `ответьте на обязательный вопрос: ${q.prompt}` });
+  });
+  if (d.length) throw validation(d);
+  return questions.filter((q) => given.has(q.id)).map((q) => ({
+    questionId: q.id, question: q.prompt, answer: given.get(q.id),
+  }));
+}
+
+function matchesScreenshotSignature(type, data) {
+  if (type === 'image/jpeg') return data.length >= 3 && data[0] === 0xFF && data[1] === 0xD8 && data[2] === 0xFF;
+  if (type === 'image/png') {
+    const signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    return data.length >= 8 && signature.every((b, i) => data[i] === b);
+  }
+  return false;
+}
+
+function readWidgetScreenshots(screenshots, settings) {
+  if (screenshots == null) return [];
+  if (!Array.isArray(screenshots)) throw validation([{ field: 'screenshots', message: 'массив' }]);
+  const d = [];
+  if (screenshots.length > 2) d.push({ field: 'screenshots', message: 'не больше 2 скриншотов' });
+  if (screenshots.length && !settings?.allowScreenshots) {
+    d.push({ field: 'screenshots', message: 'скриншоты отключены в настройках виджета' });
+  }
+  const out = [];
+  screenshots.forEach((s, i) => {
+    const field = `screenshots[${i}]`;
+    if (!s || typeof s !== 'object' || Array.isArray(s)) {
+      d.push({ field, message: 'объект' });
+      return;
+    }
+    if (s.name != null && (typeof s.name !== 'string' || s.name.length > 120)) {
+      d.push({ field: `${field}.name`, message: 'не длиннее 120 символов' });
+    }
+    if (!['image/jpeg', 'image/png'].includes(s.contentType)) {
+      d.push({ field: `${field}.contentType`, message: 'image/jpeg или image/png' });
+      return;
+    }
+    if (typeof s.data !== 'string' || !s.data || s.data.length > 900000) {
+      d.push({ field: `${field}.data`, message: 'строка до 900000 символов' });
+      return;
+    }
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(s.data) || s.data.length % 4 !== 0) {
+      d.push({ field: `${field}.data`, message: 'некорректный base64' });
+      return;
+    }
+    const data = Buffer.from(s.data, 'base64');
+    if (!data.length || data.length > MAX_SCREENSHOT_BYTES) {
+      d.push({ field: `${field}.data`, message: 'размер должен быть до 600 КБ' });
+      return;
+    }
+    if (!matchesScreenshotSignature(s.contentType, data)) {
+      d.push({ field: `${field}.data`, message: 'содержимое не похоже на изображение' });
+      return;
+    }
+    out.push({ contentType: s.contentType, data: s.data });
+  });
+  if (d.length) throw validation(d);
+  return out;
+}
+
 function acceptRating(product, body, source) {
   if (product.status !== 'active') throw new ApiError(403, 'PRODUCT_INACTIVE', 'Продукт не принимает оценки');
   if (body.serviceId != null && !db.services.some((s) => s.id === body.serviceId && s.productId === product.id && s.status === 'active')) {
     throw validation([{ field: 'serviceId', message: 'сервис не принадлежит продукту' }]);
   }
+  const settings = db.widgetSettings[product.id] ?? {};
+  const answers = source === 'widget' ? readWidgetAnswers(body, product.id) : [];
+  const screenshots = source === 'widget' ? readWidgetScreenshots(body.screenshots, settings) : [];
   const since = Date.now() - DUPLICATE_WINDOW_DAYS * 86400000;
   if (db.ratings.some((r) => r.productId === product.id && r.raterId === body.raterId && Date.parse(r.createdAt) > since)) {
     throw new ApiError(409, 'DUPLICATE_RATING', 'Оценка уже есть');
@@ -223,6 +384,8 @@ function acceptRating(product, body, source) {
     id: nextId(db.ratings), productId: product.id, serviceId: body.serviceId ?? null, score: body.score,
     comment: body.comment?.trim() || null, raterId: body.raterId, raterRole: body.raterRole ?? 'unknown',
     pagePath: body.pagePath ?? null, version: body.version ?? null, source, createdAt: nowIso(),
+    answers,
+    attachments: screenshots.map((s) => ({ id: ++attachmentSeq, contentType: s.contentType, data: s.data })),
   };
   db.ratings.push(row);
   console.log(`[mock] оценка ${row.score} по продукту ${product.id} (${source})${row.comment ? ` — «${row.comment}»` : ''}`);
@@ -496,8 +659,18 @@ route('PUT', '/products/{productId}/widget-settings', async (req, res, { user, p
   if (!Number.isInteger(b.commentThreshold) || b.commentThreshold < 1 || b.commentThreshold > 5) d.push({ field: 'commentThreshold', message: 'от 1 до 5' });
   if (!['bottom-right', 'bottom-left'].includes(b.position)) d.push({ field: 'position', message: 'bottom-right или bottom-left' });
   if (typeof b.widgetEnabled !== 'boolean') d.push({ field: 'widgetEnabled', message: 'true или false' });
+  const accentColor = b.accentColor == null ? '#177b2d' : b.accentColor;
+  if (typeof accentColor !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(accentColor)) d.push({ field: 'accentColor', message: 'цвет в формате #RRGGBB' });
+  const allowScreenshots = b.allowScreenshots == null ? false : b.allowScreenshots;
+  if (typeof allowScreenshots !== 'boolean') d.push({ field: 'allowScreenshots', message: 'true или false' });
+  const normalized = normalizeQuestions(b.followUpQuestions);
+  d.push(...normalized.details);
   if (d.length) throw validation(d);
-  db.widgetSettings[params.productId] = { question: b.question.trim(), askIntervalDays: b.askIntervalDays, commentThreshold: b.commentThreshold, position: b.position, widgetEnabled: b.widgetEnabled, updatedAt: nowIso() };
+  db.widgetSettings[params.productId] = {
+    question: b.question.trim(), askIntervalDays: b.askIntervalDays, commentThreshold: b.commentThreshold,
+    position: b.position, widgetEnabled: b.widgetEnabled, accentColor: accentColor.toLowerCase(),
+    allowScreenshots, followUpQuestions: normalized.questions, updatedAt: nowIso(),
+  };
   send(res, 200, db.widgetSettings[params.productId]);
 });
 
@@ -545,7 +718,11 @@ route('GET', '/widget/config', (req, res) => {
   const p = db.products.find((x) => x.id === k.productId);
   const s = db.widgetSettings[p.id];
   if (p.status !== 'active' || !s.widgetEnabled) return send(res, 200, { enabled: false });
-  send(res, 200, { enabled: true, question: s.question, askIntervalDays: s.askIntervalDays, commentThreshold: s.commentThreshold, position: s.position });
+  send(res, 200, {
+    enabled: true, question: s.question, askIntervalDays: s.askIntervalDays, commentThreshold: s.commentThreshold,
+    position: s.position, accentColor: s.accentColor, allowScreenshots: s.allowScreenshots,
+    followUpQuestions: s.followUpQuestions ?? [],
+  });
 }, { public: true });
 
 route('POST', '/widget/ratings', async (req, res) => {
@@ -619,6 +796,20 @@ route('GET', '/products/{productId}/ratings', (req, res, { user, params, query }
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map(reviewView);
   send(res, 200, paginate(items, query));
+});
+route('GET', '/products/{productId}/ratings/{ratingId}/attachments/{attachmentId}', (req, res, { user, params }) => {
+  visibleProduct(user, params.productId);
+  const rating = db.ratings.find((r) => r.id === params.ratingId && r.productId === params.productId);
+  const attachment = rating?.attachments?.find((a) => a.id === params.attachmentId);
+  if (!rating || !attachment) throw notFound();
+  const data = Buffer.from(attachment.data, 'base64');
+  res.writeHead(200, {
+    'Content-Type': attachment.contentType,
+    'Content-Disposition': `inline; filename="screenshot-${attachment.id}"`,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(data);
 });
 
 // Релизы

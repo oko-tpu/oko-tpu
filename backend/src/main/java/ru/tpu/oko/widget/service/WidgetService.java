@@ -8,6 +8,7 @@ import ru.tpu.oko.catalog.repo.ResolvedKey;
 import ru.tpu.oko.catalog.service.PublicKeyService;
 import ru.tpu.oko.common.config.OkoProperties;
 import ru.tpu.oko.common.error.ApiException;
+import ru.tpu.oko.catalog.service.WidgetQuestionCodec;
 import ru.tpu.oko.common.ratelimit.RateLimiter;
 import ru.tpu.oko.widget.api.WidgetConfigDto;
 
@@ -22,11 +23,14 @@ public class WidgetService {
 
     private final PublicKeyService keys;
     private final RateLimiter rateLimiter;
+    private final WidgetQuestionCodec questions;
     private final OkoProperties.RateLimits limits;
 
-    public WidgetService(PublicKeyService keys, RateLimiter rateLimiter, OkoProperties properties) {
+    public WidgetService(PublicKeyService keys, RateLimiter rateLimiter, WidgetQuestionCodec questions,
+                         OkoProperties properties) {
         this.keys = keys;
         this.rateLimiter = rateLimiter;
+        this.questions = questions;
         this.limits = properties.rateLimit();
     }
 
@@ -82,7 +86,8 @@ public class WidgetService {
         return keys.widgetSettings(key.productId())
                 .filter(s -> s.isWidgetEnabled())
                 .map(s -> new WidgetConfigDto(true, s.getQuestion(), s.getAskIntervalDays(), s.getCommentThreshold(),
-                        s.getPosition()))
+                        s.getPosition(), s.getAccentColor(), s.isAllowScreenshots(),
+                        questions.parse(s.getFollowUpQuestions())))
                 .orElse(WidgetConfigDto.DISABLED);
     }
 

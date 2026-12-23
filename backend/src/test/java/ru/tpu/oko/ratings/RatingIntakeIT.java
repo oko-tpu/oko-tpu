@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,8 +23,11 @@ import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -32,6 +36,7 @@ import static ru.tpu.oko.support.Contract.matchesContract;
 class RatingIntakeIT extends IntegrationTest {
 
     private static final String SITE = "https://lk.tpu.ru";
+    private static final String PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nGQAAAAASUVORK5CYII=";
 
     private long productId;
     private long serviceId;
@@ -76,6 +81,81 @@ class RatingIntakeIT extends IntegrationTest {
         assertThat(row).containsEntry("source", "widget").containsEntry("rater_role", "unknown");
         assertThat(row.get("service_id")).isNull();
         assertThat(daily(0)).containsEntry("c5", 1);
+    }
+
+    @Test
+    void widgetRatingStoresAnswersAndScreenshots() throws Exception {
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, Map.of(
+                "question", "Как вам кабинет?",
+                "askIntervalDays", 14,
+                "commentThreshold", 3,
+                "position", "bottom-right",
+                "widgetEnabled", true,
+                "allowScreenshots", true,
+                "followUpQuestions", List.of(Map.of(
+                        "id", "q1", "prompt", "Где вам неудобно?", "type", "choice",
+                        "options", List.of("phone", "desktop"), "required", true)))))
+                .andExpect(status().isOk());
+
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2,
+                "raterId", "browser-uuid-0001",
+                "comment", "Неудобно на телефоне",
+                "answers", List.of(Map.of("questionId", "q1", "value", "phone")),
+                "screenshots", List.of(Map.of(
+                        "name", "screen.png", "contentType", "image/png", "data", PNG_BASE64))))
+                .andExpect(status().isCreated());
+
+        long ratingId = jdbc.queryForObject("select id from rating", Long.class);
+        String answers = jdbc.queryForObject("select answers::text from rating where id = ?", String.class, ratingId);
+        assertThat(answers).contains("q1", "Где вам неудобно?", "phone");
+        assertThat(jdbc.queryForObject("select count(*) from rating_attachment", Long.class)).isEqualTo(1L);
+        long attachmentId = jdbc.queryForObject("select id from rating_attachment", Long.class);
+
+        perform(get(API + "/products/{id}/ratings", productId).with(as(OWNER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].answers[0].questionId").value("q1"))
+                .andExpect(jsonPath("$.items[0].answers[0].question").value("Где вам неудобно?"))
+                .andExpect(jsonPath("$.items[0].answers[0].answer").value("phone"))
+                .andExpect(jsonPath("$.items[0].attachments[0].contentType").value("image/png"))
+                .andExpect(jsonPath("$.items[0].attachments[0].url")
+                        .value("/api/v1/products/" + productId + "/ratings/" + ratingId + "/attachments/" + attachmentId));
+
+        mvc.perform(get(API + "/products/" + productId + "/ratings/" + ratingId + "/attachments/" + attachmentId)
+                        .with(as(OWNER)))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().bytes(Base64.getDecoder().decode(PNG_BASE64)));
+        mvc.perform(get(API + "/products/" + productId + "/ratings/" + ratingId + "/attachments/" + attachmentId)
+                        .with(as(STRANGER)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void widgetRatingRejectsMissingRequiredAnswerAndDisabledScreenshots() throws Exception {
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, Map.of(
+                "question", "Как вам кабинет?",
+                "askIntervalDays", 14,
+                "commentThreshold", 3,
+                "position", "bottom-right",
+                "widgetEnabled", true,
+                "followUpQuestions", List.of(Map.of(
+                        "id", "q1", "prompt", "Где вам неудобно?", "type", "text", "required", true)))))
+                .andExpect(status().isOk());
+
+        widget(publicKey, OKO_ORIGIN, Map.of("score", 2, "raterId", "browser-uuid-0002"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field == 'answers')]").exists());
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2,
+                "raterId", "browser-uuid-0002",
+                "answers", List.of(Map.of("questionId", "q1", "value", "phone")),
+                "screenshots", List.of(Map.of(
+                        "name", "screen.png", "contentType", "image/png", "data", PNG_BASE64))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field == 'screenshots')]").exists());
+        assertThat(jdbc.queryForObject("select count(*) from rating", Long.class)).isZero();
     }
 
     @Test

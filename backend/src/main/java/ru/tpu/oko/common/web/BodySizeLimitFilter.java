@@ -19,7 +19,7 @@ import java.io.IOException;
 import java.util.Set;
 
 /**
- * Лимит тела 16 КБ на приёме оценок и событий мониторинга.
+ * Лимит тела: 16 КБ на приёме оценок и событий мониторинга, 3 МБ — на оценке из виджета со скриншотами.
  * По Content-Length отказываем сразу, без него — считаем байты при чтении.
  */
 @Component
@@ -27,6 +27,7 @@ import java.util.Set;
 public class BodySizeLimitFilter extends OncePerRequestFilter {
 
     public static final int MAX_BODY_BYTES = 16 * 1024;
+    public static final int MAX_WIDGET_RATING_BODY_BYTES = 3 * 1024 * 1024;
 
     private static final Set<String> LIMITED_PATHS = Set.of(ApiPaths.V1 + "/ratings", ApiPaths.V1 + "/widget/ratings",
             ApiPaths.V1 + "/status/events");
@@ -45,17 +46,30 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (request.getContentLengthLong() > MAX_BODY_BYTES) {
-            errorWriter.write(response, ApiException.validation("body", "тело запроса больше 16 КБ"));
+        int limit = ApiPaths.V1.concat("/widget/ratings").equals(request.getRequestURI())
+                ? MAX_WIDGET_RATING_BODY_BYTES
+                : MAX_BODY_BYTES;
+        if (request.getContentLengthLong() > limit) {
+            errorWriter.write(response, ApiException.validation("body", "тело запроса больше " + limitLabel(limit)));
             return;
         }
-        chain.doFilter(new LimitedRequest(request), response);
+        chain.doFilter(new LimitedRequest(request, limit), response);
+    }
+
+    private static String limitLabel(int bytes) {
+        if (bytes >= 1024 * 1024) {
+            return bytes / (1024 * 1024) + " МБ";
+        }
+        return bytes / 1024 + " КБ";
     }
 
     private static final class LimitedRequest extends HttpServletRequestWrapper {
 
-        LimitedRequest(HttpServletRequest request) {
+        private final long limit;
+
+        LimitedRequest(HttpServletRequest request, long limit) {
             super(request);
+            this.limit = limit;
         }
 
         @Override
@@ -84,9 +98,9 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
 
                 private void count(int n) throws IOException {
                     read += n;
-                    if (read > MAX_BODY_BYTES) {
+                    if (read > limit) {
                         // Jackson превратит это в HttpMessageNotReadableException, ответ — 400.
-                        throw new IOException("Тело запроса больше " + MAX_BODY_BYTES + " байт");
+                        throw new IOException("Тело запроса больше " + limit + " байт");
                     }
                 }
 

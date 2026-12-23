@@ -143,6 +143,12 @@ public class StatsService {
         return new StatsDtos.ReviewPage(page, size, total, (total + size - 1) / size, items);
     }
 
+    @Transactional(readOnly = true)
+    public StatsDtos.Attachment attachment(long productId, long ratingId, long attachmentId) {
+        access.requireVisible(productId);
+        return repo.attachment(productId, ratingId, attachmentId).orElseThrow(ApiException::notFound);
+    }
+
     private static StatsDtos.ProductHealth productHealth(List<StatsDtos.DashboardService> services) {
         long up = services.stream().filter(s -> s.health().status() == HealthStatus.UP).count();
         long down = services.stream().filter(s -> s.health().status() == HealthStatus.DOWN).count();
