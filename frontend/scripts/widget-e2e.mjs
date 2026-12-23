@@ -91,6 +91,46 @@ async function main() {
     await ctx.close();
   }
 
+  // Просроченная форма: сервер отклоняет старую версию, пользователь обновляет вопросы без потери комментария.
+  {
+    const { ctx, page, errors } = await open(browser, 'http://localhost:5500');
+    await widgetVisible(page);
+    const f = frameOf(page);
+    let submitted;
+    let attempts = 0;
+    await page.route('**/api/v1/widget/ratings', async (route) => {
+      submitted = route.request().postDataJSON();
+      attempts++;
+      if (attempts === 1) {
+        await route.fulfill({ status: 400, json: { code: 'VALIDATION_ERROR', message: 'Некорректные данные',
+          details: [{ field: 'settingsVersion', message: 'Версия настроек виджета больше не действует' }] } });
+      } else {
+        await route.fulfill({ status: 201, json: { id: 1 } });
+      }
+    });
+    await page.route('**/api/v1/widget/config', (route) => route.fulfill({ status: 200, json: {
+      enabled: true, settingsVersion: 2, question: 'Как вам сервис?', askIntervalDays: 14,
+      commentThreshold: 3, position: 'bottom-right', followUpQuestions: [
+        { id: 'new-question', prompt: 'Уточните причину', type: 'text', required: true },
+      ],
+    } }));
+    await f.getByRole('button', { name: 'Оценка 2 из 5' }).click();
+    const comment = f.getByLabel('Что не понравилось? Что можно улучшить?');
+    await comment.fill('Сохранённый комментарий');
+    await f.getByRole('button', { name: 'Отправить' }).click();
+    await f.getByRole('button', { name: 'Обновить форму' }).click();
+    const newQuestion = f.getByRole('textbox', { name: 'Уточните причину' });
+    await newQuestion.fill('Новый ответ');
+    check('Старая форма: комментарий сохранён после смены версии', await comment.inputValue() === 'Сохранённый комментарий');
+    await f.getByRole('button', { name: 'Отправить' }).click();
+    check('Старая форма: отправлены новая версия и ответ',
+      await f.getByText('Спасибо').waitFor({ timeout: 3000 }).then(() => true, () => false)
+      && submitted.settingsVersion === 2 && submitted.comment === 'Сохранённый комментарий'
+      && submitted.answers.some((answer) => answer.questionId === 'new-question' && answer.value === 'Новый ответ'));
+    check('Старая форма: нет ошибок JS', !errors.page.length && !errors.console.length);
+    await ctx.close();
+  }
+
   // 2. PHP: оценка 5 отправляется сразу
   {
     const { ctx, page, errors } = await open(browser, 'http://localhost:5501');

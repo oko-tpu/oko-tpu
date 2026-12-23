@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Badge, Card, Checkbox, Group, Pagination, SegmentedControl, Select, Stack, Text } from '@mantine/core';
+import { Anchor, Badge, Card, Checkbox, Group, Image, Pagination, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { useRatings, useServices, type RatingsQuery } from '../../api/hooks';
 import { EmptyState, ErrorState, LoadingState } from '../../components/States';
 import { formatDateTime, PERIOD_OPTIONS, periodRange, type PeriodKey } from '../../lib/format';
@@ -57,7 +57,37 @@ export function ReviewsTab({ productId }: { productId: number }) {
                   </Group>
                   <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>{formatDateTime(r.createdAt)}</Text>
                 </Group>
-                {r.comment ? <Text mt="xs" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.comment}</Text> : <Text mt="xs" size="sm" c="dimmed">без текста</Text>}
+                {r.comment ? (
+                  <Text mt="xs" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.comment}</Text>
+                ) : (!r.answers?.length && !r.attachments?.length) && (
+                  <Text mt="xs" size="sm" c="dimmed">без текста</Text>
+                )}
+                {r.answers && r.answers.length > 0 && (
+                  <Stack gap={4} mt="sm">
+                    {r.answers.map((answer) => (
+                      <Text key={answer.questionId} size="sm">
+                        <Text span c="dimmed" fw={500}>{answer.question}: </Text>
+                        {answer.answer}
+                      </Text>
+                    ))}
+                  </Stack>
+                )}
+                {r.attachments && r.attachments.length > 0 && (
+                  <Group gap="xs" mt="sm">
+                    {r.attachments.map((attachment, index) => (
+                      <Anchor
+                        key={attachment.id}
+                        href={attachment.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="attachment-thumb"
+                        aria-label={`Скриншот ${index + 1}`}
+                      >
+                        <Image src={attachment.url} alt={`Скриншот ${index + 1}`} h={84} w={126} fit="cover" />
+                      </Anchor>
+                    ))}
+                  </Group>
+                )}
               </Card>
             ))}
           </Stack>

@@ -1,9 +1,13 @@
 openapi: 3.0.3
 info:
   title: ОКО ТПУ — REST API
-  version: 0.3.0-draft
+  version: 0.4.0-draft
   description: |
     Черновик API MVP по `architecture.md` и `db.md` (бэкенд-команда).
+
+    `0.4.0-draft` (23.12.2026): расширены настройки виджета — акцентный цвет, дополнительные вопросы
+    и возможность прикреплять скриншоты к отзыву. Новые поля необязательны при сохранении настроек,
+    поэтому существующие запросы продолжают работать.
 
     `0.3.0-draft` (11.12.2026): добавлена операция `POST /status/events` — приём push-событий мониторинга,
     которая уже реализована в backend и описана в `docs/backend/monitoring-integration.md`, но отсутствовала здесь.
@@ -20,7 +24,7 @@ info:
       Кроме ответов, описанных у операций, любой JSON-эндпоинт может вернуть `405 METHOD_NOT_ALLOWED` (метод не поддерживается)
       и `500 INTERNAL_ERROR` (внутренняя ошибка; подробности только в логе по `requestId`). `503 UNAVAILABLE` — временная
       недоступность (БД, SSO, backend за nginx), повтор позже может помочь.
-    - Тело запроса больше 16 КБ на приёме оценок (`/ratings`, `/widget/ratings`) — `400 VALIDATION_ERROR` с `details[0].field = body`.
+    - Тело запроса больше 16 КБ на приёме оценок (`/ratings`) и больше 3 МБ на `/widget/ratings` (с вложениями) — `400 VALIDATION_ERROR` с `details[0].field = body`.
       Так отвечают и backend, и nginx перед ним; кода 413 в API нет.
     - Пункты, помеченные «ОТКРЫТО», зависят от нерешённых вопросов из `architecture.md` (п. 11) или от договорённостей с командой мониторинга.
 servers:
@@ -916,15 +920,17 @@ paths:
         Публичный ключ в `X-Api-Key`. Секретный ключ на этом эндпоинте не принимается (`401`).
 
         Проверки по порядку: ключ существует и активен, продукт активен, `Origin` запроса, лимиты, формат и длина,
-        `serviceId` принадлежит продукту, дубликат за 14 дней (по `rater_hash`).
-        В одной транзакции вставляется строка в `rating` и обновляется `rating_daily` (строка продукта и, если указан сервис, строка сервиса).
+        `serviceId` принадлежит продукту, версия настроек действительна, ответы относятся к вопросам этой версии, скриншоты допустимы, дубликат за 14 дней (по `rater_hash`).
+        Старая версия настроек принимается в течение 30 минут после её замены; неизвестная или просроченная версия — `400 VALIDATION_ERROR` с полем `settingsVersion`.
+        При занятости двух слотов обработки изображений сервер возвращает `429 RATE_LIMITED` с `Retry-After`.
+        В одной транзакции вставляется строка в `rating`, её ответы и вложения, обновляется `rating_daily` (строка продукта и, если указан сервис, строка сервиса).
 
         Оценку отправляет только iframe виджета (`/widget/frame`), который живёт на домене ОКО. Поэтому `Origin` запроса
         должен совпадать с публичным origin ОКО (`OKO_PUBLIC_ORIGIN`); любой другой или отсутствующий `Origin` — `403 ORIGIN_NOT_ALLOWED`.
         Сайты продукта проверяются раньше: браузер не даст встроить iframe вне `allowed_origin` (`frame-ancestors` на `/widget/frame`).
         Прямой запрос из `loader.js` со страницы продукта не поддерживается, CORS на этом эндпоинте нет.
 
-        Тело больше 16 КБ — `400 VALIDATION_ERROR` с `details[0].field = body`.
+        Тело больше 3 МБ (с учётом base64-скриншотов) — `400 VALIDATION_ERROR` с `details[0].field = body`.
       security:
         - publicKey: []
       requestBody:
@@ -940,6 +946,13 @@ paths:
               serviceId: 7
               pagePath: /schedule
               version: 2.4.1
+              answers:
+                - questionId: q1
+                  value: На телефоне
+              screenshots:
+                - name: schedule.png
+                  contentType: image/png
+                  data: iVBORw0KGgo...
       responses:
         '201':
           $ref: '#/components/responses/RatingAccepted'
@@ -1170,7 +1183,7 @@ paths:
             maximum: 5
         - name: hasComment
           in: query
-          description: Только оценки с текстом
+          description: Только оценки с текстом комментария или ответами на дополнительные вопросы
           schema:
             type: boolean
             default: false
@@ -1191,6 +1204,43 @@ paths:
                 $ref: '#/components/schemas/ReviewPage'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /products/{productId}/ratings/{ratingId}/attachments/{attachmentId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+      - name: ratingId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: attachmentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [Отзывы]
+      operationId: getRatingAttachment
+      summary: Скриншот из отзыва
+      description: Возвращает вложение к оценке. Доступно только владельцам продукта и админу ЦЭУ.
+      responses:
+        '200':
+          description: Изображение
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1819,6 +1869,37 @@ components:
       type: string
       enum: [bottom-right, bottom-left]
 
+    WidgetQuestionType:
+      type: string
+      enum: [text, choice]
+
+    WidgetQuestion:
+      type: object
+      required: [id, prompt, type, required]
+      properties:
+        id:
+          type: string
+          pattern: '^[a-z0-9_-]{1,32}$'
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Текст дополнительного вопроса
+        type:
+          $ref: '#/components/schemas/WidgetQuestionType'
+        options:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+            minLength: 1
+            maxLength: 80
+          description: Для type=choice — 2–5 вариантов; для type=text — пустой массив
+        required:
+          type: boolean
+          default: false
+          description: Ответ обязателен, чтобы отправить оценку
+
     WidgetSettingsInput:
       type: object
       required: [question, askIntervalDays, commentThreshold, position, widgetEnabled]
@@ -1844,16 +1925,35 @@ components:
         widgetEnabled:
           type: boolean
           default: true
+        accentColor:
+          type: string
+          pattern: '^#[0-9a-fA-F]{6}$'
+          default: '#177b2d'
+          description: Акцентный цвет кнопки, фокуса и ссылок
+        allowScreenshots:
+          type: boolean
+          default: false
+          description: Разрешить прикреплять до двух скриншотов к отзыву
+        followUpQuestions:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/WidgetQuestion'
+          default: []
 
     WidgetSettings:
       allOf:
         - $ref: '#/components/schemas/WidgetSettingsInput'
         - type: object
-          required: [updatedAt]
+          required: [updatedAt, settingsVersion]
           properties:
             updatedAt:
               type: string
               format: date-time
+            settingsVersion:
+              type: integer
+              format: int64
+              description: Версия настроек; увеличивается при каждом сохранении
 
     WidgetConfig:
       type: object
@@ -1869,6 +1969,18 @@ components:
           type: integer
         position:
           $ref: '#/components/schemas/WidgetPosition'
+        accentColor:
+          type: string
+        allowScreenshots:
+          type: boolean
+        followUpQuestions:
+          type: array
+          items:
+            $ref: '#/components/schemas/WidgetQuestion'
+        settingsVersion:
+          type: integer
+          format: int64
+          description: Версия настроек, на которой построена форма
 
     # ── Приём оценок ──
     WidgetRatingRequest:
@@ -1904,6 +2016,46 @@ components:
           maxLength: 50
           nullable: true
           description: Версия продукта, на которой поставлена оценка
+        answers:
+          type: array
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/WidgetAnswer'
+        screenshots:
+          type: array
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/WidgetScreenshot'
+        settingsVersion:
+          type: integer
+          format: int64
+          description: Версия настроек, которую показал пользователю iframe. Снимок доступен 30 минут после замены версии. Без поля применяются текущие настройки.
+
+    WidgetAnswer:
+      type: object
+      required: [questionId, value]
+      properties:
+        questionId:
+          type: string
+          maxLength: 32
+        value:
+          type: string
+          maxLength: 500
+
+    WidgetScreenshot:
+      type: object
+      required: [contentType, data]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png]
+        data:
+          type: string
+          description: Base64 без data-URL префикса; декодированный размер до 600 КБ, ширина и высота до 1600 пикселей. Сервер проверяет и перекодирует изображение в JPEG.
+          maxLength: 900000
 
     ServerRatingRequest:
       type: object
@@ -2114,6 +2266,39 @@ components:
         createdAt:
           type: string
           format: date-time
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewAnswer'
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReviewAttachment'
+
+    ReviewAnswer:
+      type: object
+      required: [questionId, question, answer]
+      properties:
+        questionId:
+          type: string
+        question:
+          type: string
+        answer:
+          type: string
+
+    ReviewAttachment:
+      type: object
+      required: [id, contentType, url]
+      properties:
+        id:
+          type: integer
+          format: int64
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png]
+        url:
+          type: string
+          description: Путь к изображению от корня сайта, включая /api/v1
 
     ReviewPage:
       allOf:

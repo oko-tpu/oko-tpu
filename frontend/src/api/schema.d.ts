@@ -13,7 +13,11 @@ export interface paths {
         };
         /**
          * Начать вход через SSO ТПУ
-         * @description Редирект на страницу авторизации SSO. Панель всегда начинает вход отсюда, способ входа выбирает backend:
+         * @description Редирект браузера на внешний `GET https://oauth.tpu.ru/authorize` с `client_id`, `redirect_uri`
+         *     (наш `/api/v1/auth/callback`), `response_type=code` и случайным `state`. Значение `state` сохраняется
+         *     в серверной сессии и сверяется в `/auth/callback`. Сам backend ОКО не получает пароль пользователя ТПУ.
+         *
+         *     Панель всегда начинает вход отсюда, способ входа выбирает backend:
          *
          *     1. SSO ТПУ подключён — редирект на `oauth.tpu.ru`.
          *     2. SSO нет, но задан вход админа по паролю (`OKO_ADMIN_LOGIN` и `OKO_ADMIN_PASSWORD`) — редирект на
@@ -72,8 +76,11 @@ export interface paths {
         };
         /**
          * Возврат из SSO
-         * @description Обменивает `code` на токен, создаёт или обновляет запись `app_user`, выставляет cookie `OKO_SESSION`
-         *     и перенаправляет на `returnTo`. Запрос с `code` не логируется целиком.
+         * @description Callback ОКО, на который внешний `oauth.tpu.ru/authorize` возвращает `code` и `state`.
+         *     Backend сравнивает `state` с одноразовым значением, сохранённым в той же серверной сессии при `/auth/login`;
+         *     несовпадение отклоняется. При успехе backend обменивает `code` через внешний `GET /access_token`,
+         *     получает профиль пользователя через внешний `GET /user`, создаёт или обновляет `app_user`, выставляет
+         *     cookie `OKO_SESSION` и перенаправляет на `returnTo`. Запросы с `code`, токенами и `client_secret` не логируются.
          */
         get: operations["loginCallback"];
         put?: never;
@@ -93,7 +100,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Выйти */
+        /**
+         * Выйти из ОКО
+         * @description Завершает только локальную сессию ОКО и инвалидирует cookie `OKO_SESSION`.
+         *     Сам по себе этот вызов **не завершает глобальную SSO-сессию ТПУ**. Для выхода также из SSO
+         *     браузер должен быть перенаправлен на внешний `GET https://oauth.tpu.ru/auth/logout?redirect=...`.
+         */
         post: operations["logout"];
         delete?: never;
         options?: never;
@@ -481,15 +493,17 @@ export interface paths {
          * @description Публичный ключ в `X-Api-Key`. Секретный ключ на этом эндпоинте не принимается (`401`).
          *
          *     Проверки по порядку: ключ существует и активен, продукт активен, `Origin` запроса, лимиты, формат и длина,
-         *     `serviceId` принадлежит продукту, дубликат за 14 дней (по `rater_hash`).
-         *     В одной транзакции вставляется строка в `rating` и обновляется `rating_daily` (строка продукта и, если указан сервис, строка сервиса).
+         *     `serviceId` принадлежит продукту, версия настроек действительна, ответы относятся к вопросам этой версии, скриншоты допустимы, дубликат за 14 дней (по `rater_hash`).
+         *     Старая версия настроек принимается в течение 30 минут после её замены; неизвестная или просроченная версия — `400 VALIDATION_ERROR` с полем `settingsVersion`.
+         *     При занятости двух слотов обработки изображений сервер возвращает `429 RATE_LIMITED` с `Retry-After`.
+         *     В одной транзакции вставляется строка в `rating`, её ответы и вложения, обновляется `rating_daily` (строка продукта и, если указан сервис, строка сервиса).
          *
          *     Оценку отправляет только iframe виджета (`/widget/frame`), который живёт на домене ОКО. Поэтому `Origin` запроса
          *     должен совпадать с публичным origin ОКО (`OKO_PUBLIC_ORIGIN`); любой другой или отсутствующий `Origin` — `403 ORIGIN_NOT_ALLOWED`.
          *     Сайты продукта проверяются раньше: браузер не даст встроить iframe вне `allowed_origin` (`frame-ancestors` на `/widget/frame`).
          *     Прямой запрос из `loader.js` со страницы продукта не поддерживается, CORS на этом эндпоинте нет.
          *
-         *     Тело больше 16 КБ — `400 VALIDATION_ERROR` с `details[0].field = body`.
+         *     Тело больше 3 МБ (с учётом base64-скриншотов) — `400 VALIDATION_ERROR` с `details[0].field = body`.
          */
         post: operations["submitWidgetRating"];
         delete?: never;
@@ -516,6 +530,36 @@ export interface paths {
          *     Тело больше 16 КБ — `400 VALIDATION_ERROR` с `details[0].field = body`.
          */
         post: operations["submitServerRating"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/status/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Принять событие мониторинга (push)
+         * @description Вызывается sender'ом команды мониторинга, не панелью. Аутентификация — постоянный Bearer-токен
+         *     `OKO_MONITORING_EVENT_TOKEN` (сравнение за постоянное время); сессии и CSRF здесь нет.
+         *
+         *     Событие сохраняется в журнал `monitoring_event` в одной транзакции. Повторная доставка с тем же
+         *     `event_id` и тем же содержимым не создаёт дубль (`200`, `result=duplicate`); тот же `event_id`
+         *     с другим содержимым — `409 CONFLICT`. По `resource_id` событие сопоставляется с сервисом по
+         *     уникальному `monitoring_ref`; неизвестный ресурс сохраняется и привязывается позже.
+         *     `service_status` обновляется только более новой проверкой; при равном `checked_at` `STATUS_CHANGED`
+         *     важнее `HEARTBEAT`. Если токен не задан в окружении — `503 UNAVAILABLE`, sender повторяет позже.
+         *
+         *     Формат и поведение стороны мониторинга: `docs/backend/monitoring-integration.md`.
+         */
+        post: operations["receiveStatusEvent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -583,6 +627,30 @@ export interface paths {
          * @description Сырые оценки, новые сверху. Личность оценившего не возвращается никому, включая админа.
          */
         get: operations["listRatings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/products/{productId}/ratings/{ratingId}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: components["parameters"]["ProductId"];
+                ratingId: number;
+                attachmentId: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Скриншот из отзыва
+         * @description Возвращает вложение к оценке. Доступно только владельцам продукта и админу ЦЭУ.
+         */
+        get: operations["getRatingAttachment"];
         put?: never;
         post?: never;
         delete?: never;
@@ -828,6 +896,21 @@ export interface components {
         };
         /** @enum {string} */
         WidgetPosition: "bottom-right" | "bottom-left";
+        /** @enum {string} */
+        WidgetQuestionType: "text" | "choice";
+        WidgetQuestion: {
+            id: string;
+            /** @description Текст дополнительного вопроса */
+            prompt: string;
+            type: components["schemas"]["WidgetQuestionType"];
+            /** @description Для type=choice — 2–5 вариантов; для type=text — пустой массив */
+            options?: string[];
+            /**
+             * @description Ответ обязателен, чтобы отправить оценку
+             * @default false
+             */
+            required: boolean;
+        };
         WidgetSettingsInput: {
             /** @default Как вам сервис? */
             question: string;
@@ -844,10 +927,27 @@ export interface components {
             position: components["schemas"]["WidgetPosition"];
             /** @default true */
             widgetEnabled: boolean;
+            /**
+             * @description Акцентный цвет кнопки, фокуса и ссылок
+             * @default #177b2d
+             */
+            accentColor: string;
+            /**
+             * @description Разрешить прикреплять до двух скриншотов к отзыву
+             * @default false
+             */
+            allowScreenshots: boolean;
+            /** @default [] */
+            followUpQuestions: components["schemas"]["WidgetQuestion"][];
         };
         WidgetSettings: components["schemas"]["WidgetSettingsInput"] & {
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: int64
+             * @description Версия настроек; увеличивается при каждом сохранении
+             */
+            settingsVersion: number;
         };
         WidgetConfig: {
             enabled: boolean;
@@ -855,6 +955,14 @@ export interface components {
             askIntervalDays?: number;
             commentThreshold?: number;
             position?: components["schemas"]["WidgetPosition"];
+            accentColor?: string;
+            allowScreenshots?: boolean;
+            followUpQuestions?: components["schemas"]["WidgetQuestion"][];
+            /**
+             * Format: int64
+             * @description Версия настроек, на которой построена форма
+             */
+            settingsVersion?: number;
         };
         WidgetRatingRequest: {
             score: number;
@@ -872,6 +980,24 @@ export interface components {
             pagePath?: string | null;
             /** @description Версия продукта, на которой поставлена оценка */
             version?: string | null;
+            answers?: components["schemas"]["WidgetAnswer"][];
+            screenshots?: components["schemas"]["WidgetScreenshot"][];
+            /**
+             * Format: int64
+             * @description Версия настроек, которую показал пользователю iframe. Снимок доступен 30 минут после замены версии. Без поля применяются текущие настройки.
+             */
+            settingsVersion?: number;
+        };
+        WidgetAnswer: {
+            questionId: string;
+            value: string;
+        };
+        WidgetScreenshot: {
+            name?: string;
+            /** @enum {string} */
+            contentType: "image/jpeg" | "image/png";
+            /** @description Base64 без data-URL префикса; декодированный размер до 600 КБ, ширина и высота до 1600 пикселей. Сервер проверяет и перекодирует изображение в JPEG. */
+            data: string;
         };
         ServerRatingRequest: {
             score: number;
@@ -887,6 +1013,45 @@ export interface components {
             serviceId?: number | null;
             pagePath?: string | null;
             version?: string | null;
+        };
+        /**
+         * @description Формат push-события команды мониторинга. Все девять полей обязательны в теле;
+         *     `response_time_ms` и `error` могут иметь значение `null`. Размеры: `resource_id` ≤ 255,
+         *     `resource_name` ≤ 500, `error` ≤ 4096 символов; тело события ≤ 16 КБ.
+         */
+        StatusEvent: {
+            /**
+             * Format: uuid
+             * @description Уникальный идентификатор события; основа идемпотентности
+             */
+            event_id: string;
+            /**
+             * @description Переход статуса или подтверждение живости
+             * @enum {string}
+             */
+            event_type: "STATUS_CHANGED" | "HEARTBEAT";
+            /** @description Идентификатор ресурса в системе мониторинга; сопоставляется с `service.monitoringRef` */
+            resource_id: string;
+            resource_name: string;
+            /** @enum {string} */
+            status: "UP" | "DOWN" | "UNKNOWN";
+            /** @enum {string} */
+            check_type: "HTTP" | "TCP";
+            /**
+             * Format: date-time
+             * @description Время проверки (UTC), а не отправки
+             */
+            checked_at: string;
+            /** @description Время ответа; ОКО округляет до целой миллисекунды (half-up) */
+            response_time_ms: number | null;
+            /** @description Текст ошибки проверки; сохраняется в журнале, пользователю не показывается */
+            error: string | null;
+        };
+        StatusEventAck: {
+            /** Format: uuid */
+            event_id: string;
+            /** @enum {string} */
+            result: "accepted" | "duplicate";
         };
         ScoreBucket: {
             score: number;
@@ -949,6 +1114,21 @@ export interface components {
             source: "widget" | "api";
             /** Format: date-time */
             createdAt: string;
+            answers?: components["schemas"]["ReviewAnswer"][];
+            attachments?: components["schemas"]["ReviewAttachment"][];
+        };
+        ReviewAnswer: {
+            questionId: string;
+            question: string;
+            answer: string;
+        };
+        ReviewAttachment: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            contentType: "image/jpeg" | "image/png";
+            /** @description Путь к изображению от корня сайта, включая /api/v1 */
+            url: string;
         };
         ReviewPage: components["schemas"]["PageMeta"] & {
             items: components["schemas"]["Review"][];
@@ -1309,7 +1489,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Сессия завершена */
+            /** @description Локальная сессия ОКО завершена */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -2050,7 +2230,20 @@ export interface operations {
                  *       "raterId": "3f6a2c9e-7a1b-4c53-9d0e-5b1f8a2c4d77",
                  *       "serviceId": 7,
                  *       "pagePath": "/schedule",
-                 *       "version": "2.4.1"
+                 *       "version": "2.4.1",
+                 *       "answers": [
+                 *         {
+                 *           "questionId": "q1",
+                 *           "value": "На телефоне"
+                 *         }
+                 *       ],
+                 *       "screenshots": [
+                 *         {
+                 *           "name": "schedule.png",
+                 *           "contentType": "image/png",
+                 *           "data": "iVBORw0KGgo..."
+                 *         }
+                 *       ]
                  *     }
                  */
                 "application/json": components["schemas"]["WidgetRatingRequest"];
@@ -2110,6 +2303,84 @@ export interface operations {
             };
             409: components["responses"]["DuplicateRating"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    receiveStatusEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "event_id": "37253074-ee80-437b-9aa1-5344fd057956",
+                 *       "event_type": "STATUS_CHANGED",
+                 *       "resource_id": "portal-http",
+                 *       "resource_name": "Портал ТПУ — HTTPS",
+                 *       "status": "DOWN",
+                 *       "check_type": "HTTP",
+                 *       "checked_at": "2026-11-08T14:12:11.136294Z",
+                 *       "response_time_ms": 31.644,
+                 *       "error": "ConnectionError"
+                 *     }
+                 */
+                "application/json": components["schemas"]["StatusEvent"];
+            };
+        };
+        responses: {
+            /** @description Событие уже принималось с тем же содержимым (`result=duplicate`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "event_id": "37253074-ee80-437b-9aa1-5344fd057956",
+                     *       "result": "duplicate"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StatusEventAck"];
+                };
+            };
+            /** @description Новое событие сохранено */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "event_id": "37253074-ee80-437b-9aa1-5344fd057956",
+                     *       "result": "accepted"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["StatusEventAck"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            /** @description Bearer-токен не передан или неверен (`UNAUTHORIZED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `event_id` уже использован с другим содержимым (`CONFLICT`); автоматический повтор бесполезен */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             503: components["responses"]["Unavailable"];
         };
     };
@@ -2189,7 +2460,7 @@ export interface operations {
                 serviceId?: components["parameters"]["ServiceFilter"];
                 minScore?: number;
                 maxScore?: number;
-                /** @description Только оценки с текстом */
+                /** @description Только оценки с текстом комментария или ответами на дополнительные вопросы */
                 hasComment?: boolean;
                 /** @description Только оценки этой версии продукта */
                 version?: string;
@@ -2215,6 +2486,33 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getRatingAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                productId: components["parameters"]["ProductId"];
+                ratingId: number;
+                attachmentId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Изображение */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };

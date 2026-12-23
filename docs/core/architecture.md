@@ -41,9 +41,9 @@
 | Компонент | Что делает | Технологии | Состояние |
 |---|---|---|---|
 | Caddy | Терминирует HTTPS на VPS, сертификаты ACME, проксирует на nginx | Caddy 2 | реализовано (`deploy/vps/Caddyfile`) |
-| nginx | Раздаёт статику (панель, виджет), проксирует `/api/*`, скрывает `/actuator`, отдаёт 503 в формате `Error` при недоступном backend, 400 вместо 413 при теле > 16 КБ | nginx 1.28 | реализовано (`deploy/nginx/oko.conf`, `deploy/vps/nginx.conf`) |
+| nginx | Раздаёт статику (панель, виджет), проксирует `/api/*`, скрывает `/actuator`, отдаёт 503 в формате `Error` при недоступном backend, 400 вместо 413 при теле > 16 КБ (для `/widget/ratings` — > 3 МБ) | nginx 1.28 | реализовано (`deploy/nginx/oko.conf`, `deploy/vps/nginx.conf`) |
 | Веб-интерфейс ОКО | Дашборд-дерево, карточка продукта (обзор, отзывы, релизы, интеграция, сервисы, настройки), создание продукта, вход | React 19, Mantine 8, TanStack Query, recharts, Vite 7 | реализовано |
-| Виджет | `loader.js` на чужом сайте: плашка + iframe. Внутри iframe — форма оценки | Чистый JS без зависимостей | реализовано. `loader.js` 2,5 КБ gzip, весь виджет ~6,9 КБ gzip |
+| Виджет | `loader.js` на чужом сайте: плашка + iframe. Внутри iframe — форма оценки | Чистый JS без зависимостей | реализовано. `loader.js` ~1,4 КБ gzip, весь виджет ~5,9 КБ gzip |
 | Backend | Вся логика, API, права, приём оценок, агрегаты, приём событий мониторинга | Java 21, Spring Boot 3.5.16, Security, Data JPA + JdbcClient, Flyway, springdoc | реализовано, кроме `releases` |
 | База | Продукты, сервисы, ключи, оценки, агрегаты, релизы, статусы мониторинга, аудит | PostgreSQL 17 | реализовано, миграции V1, V2 |
 | SSO-адаптер | Вход через `oauth.tpu.ru`: authorization code + PKCE (S256), `/check-token`, `/user` | Модуль внутри backend за интерфейсом `IdentityProvider` | реализовано (`TpuIdentityProvider`), включается парой `OKO_TPU_CLIENT_ID`/`OKO_TPU_CLIENT_SECRET` |
@@ -75,12 +75,13 @@
 1. `loader.js` подключается сниппетом, который вставляет скрипт после события `load` (см. `frontend/src/lib/embed.ts`), асинхронно; рендер страницы хоста не блокируется.
 2. Скрипт проверяет в `localStorage` **сайта хоста** (ключ `oko:<начало ключа>`), показывал ли он плашку. Если да и не прошло `askIntervalDays` (по умолчанию 14), он молчит. На сервер за этим не ходит.
 3. `loader.js` создаёт контейнер `#oko-widget-root` в конце `body` и iframe `/api/v1/widget/frame?key=…`. Страницу iframe отдаёт backend с `Content-Security-Policy: frame-ancestors <разрешённые сайты продукта>`; на неразрешённом сайте браузер iframe не покажет. Идентификатор оценившего (UUID, `crypto.randomUUID()` с fallback по RFC 4122) передаётся в iframe через `postMessage`.
-4. iframe говорит `hello`, получает `init` с `raterId`, `pagePath`, `version`, запрашивает `GET /api/v1/widget/config` (таймаут 2 с), рисует карточку и говорит `ready` — только после этого плашка становится видимой.
-5. Пользователь ставит звёзды 1–5. Если оценка ≤ `commentThreshold` (по умолчанию 3), появляется поле текста (до 500 символов).
-6. iframe шлёт `POST /api/v1/widget/ratings` с публичным ключом в `X-Api-Key`, оценкой, текстом и `raterId`. iframe живёт на домене ОКО, поэтому `Origin` запроса — всегда origin ОКО (`OKO_PUBLIC_ORIGIN`), а не сайт продукта.
-7. Backend проверяет по порядку: ключ существует, активен и публичный → продукт активен → `Origin` равен origin ОКО → лимиты (на ключ и мягкий на IP) → формат и длины полей → `serviceId` принадлежит продукту и активен → дубликат за 14 дней (в транзакции под advisory-lock).
-8. В одной транзакции: запись в `rating`, upsert в `rating_daily` за день по Томску (`service_id = 0` всегда, плюс строка сервиса, если указан). Ответ `201 {id}`. Оценка считается успешной; `409 DUPLICATE_RATING` в виджете тоже показывается как «Спасибо» (человек уже оценивал).
-9. Любая ошибка, таймаут (2 с) или недоступность сервера: виджет молча скрывается, страница хоста не страдает. Ошибок в консоли хост-страницы виджет не оставляет.
+4. iframe говорит `hello`, получает `init` с `raterId`, `pagePath`, `version`, запрашивает `GET /api/v1/widget/config` (таймаут 2 с) — вместе с настройками приходит `settingsVersion`, — рисует карточку и говорит `ready`; только после этого плашка становится видимой.
+5. Пользователь ставит звёзды 1–5. Если оценка ≤ `commentThreshold` (по умолчанию 3), появляется поле текста (до 500 символов). Если у продукта есть доп. вопросы или скриншоты, после выбора оценки показывается шаг с ними. Прикреплённые скриншоты показываются миниатюрами, каждый можно убрать до отправки.
+6. iframe шлёт `POST /api/v1/widget/ratings` с публичным ключом в `X-Api-Key`, оценкой, текстом, ответами на доп. вопросы, скриншотами, `raterId` и `settingsVersion`. iframe живёт на домене ОКО, поэтому `Origin` запроса — всегда origin ОКО (`OKO_PUBLIC_ORIGIN`), а не сайт продукта.
+7. Backend проверяет по порядку: ключ существует, активен и публичный → продукт активен → `Origin` равен origin ОКО → лимиты (на ключ и мягкий на IP) → формат и длины полей → `serviceId` принадлежит продукту и активен → ответы соответствуют действительной версии настроек, скриншоты допустимы → дубликат за 14 дней (в транзакции под advisory-lock). Если владелец изменил настройки, старый снимок из `widget_settings_history` принимается 30 минут после его замены. По истечении срока виджет предлагает обновить форму с сохранением комментария и совместимых ответов.
+8. Скриншоты сервер проверяет по размерам (до 1600 пикселей по каждой стороне), декодирует и перекодирует в JPEG. Одновременно допускаются две операции обработки, остальные получают `429`. В одной транзакции: запись в `rating`, `rating_attachment`, upsert в `rating_daily` за день по Томску (`service_id = 0` всегда, плюс строка сервиса, если указан). Ответ `201 {id}`. Оценка считается успешной; `409 DUPLICATE_RATING` в виджете тоже показывается как «Спасибо» (человек уже оценивал).
+9. На шаге с формой ошибка валидации, таймаут (2 с; с вложениями — до 10 с) или недоступность сервера: форма остаётся открытой и показывает сообщение, введённые данные не теряются. Если не загрузился сам iframe или его конфигурация, плашка молча скрывается; страница хоста не страдает, ошибок в её консоли виджет не оставляет.
+10. Вложения не бессрочны: по умолчанию они хранятся 180 дней (`oko.attachments.retention`), общий объём ограничен 512 МБ (`oko.attachments.max-bytes`). Старые файлы удаляет фоновая задача; при превышении квоты оценка со скриншотами получает `VALIDATION_ERROR` с полем `screenshots`, а оценка без вложений проходит.
 
 ### 4.2. Оценка с сервера продукта
 
@@ -136,13 +137,15 @@
 | `service` | id, product_id, name, url, monitoring_ref, status | `monitoring_ref` уникален глобально |
 | `api_key` | id, product_id, key_type (public/secret), key_prefix, key_hash, created_by, created_at, revoked_at | Оба типа ключа только в виде SHA-256; полный ключ показывается при выпуске/перевыпуске |
 | `allowed_origin` | id, product_id, origin | Для `frame-ancestors` страницы iframe; origin канонизируется |
-| `rating` | id, product_id, service_id (nullable), score, scale_max, comment, rater_hash, rater_role, page_path, version, source, created_at | `rater_hash` — HMAC-SHA256, не ID и не ФИО |
+| `rating` | id, product_id, service_id (nullable), score, scale_max, comment, answers, rater_hash, rater_role, page_path, version, source, created_at | `rater_hash` — HMAC-SHA256, не ID и не ФИО; `answers` — снимок доп. вопросов и ответов |
 | `rating_daily` | product_id, service_id (0 = весь продукт), day (date, Томск), cnt, sum_score, c1…c5 | Агрегат обновляется в транзакции приёма |
 | `release_mark` | id, product_id, service_id, version, title, description, released_at, created_by | Таблица есть, feature не реализована |
 | `service_status` | service_id, status, response_ms, checked_at, received_at, event_type | Последний известный статус; `event_type` добавлен в V2 |
 | `service_status_log` | id, service_id, status, response_ms, checked_at | Только смены статуса; процент доступности пока не считается |
 | `monitoring_event` | event_id (uuid PK), resource_id, payload jsonb, checked_at, event_type, service_id (nullable), received_at | Журнал push-событий; идемпотентность по `event_id` |
-| `widget_settings` | product_id (PK), question, ask_interval_days, comment_threshold, position, widget_enabled, updated_at | Настройки по умолчанию создаются вместе с продуктом |
+| `widget_settings` | product_id (PK), question, ask_interval_days, comment_threshold, position, widget_enabled, accent_color, allow_screenshots, follow_up_questions, version, updated_at | Настройки по умолчанию создаются вместе с продуктом; `version` растёт при каждом сохранении |
+| `widget_settings_history` | product_id, version, allow_screenshots, follow_up_questions, created_at | Снимок настроек для старых открытых форм |
+| `rating_attachment` | id, rating_id, content_type, data, created_at | Скриншоты в БД; после перекодирования хранятся как JPEG |
 | `audit_log` | id, user_id, action, object_type, object_id, details, created_at | Ключи, владельцы, продукт; персональные данные и тексты оценок не пишутся |
 
 Сессий в БД нет: `HttpSession` Spring хранится в памяти приложения (MVP, один экземпляр), после рестарта backend все входят заново.
@@ -164,7 +167,7 @@
 - лимит «одна оценка от человека на продукт за 14 дней» — мягкий: смена браузера/очистка хранилища обходит; в интерфейсе честно написано, что оценки анонимные и повторы возможны;
 - лимиты запросов в памяти (на ключ и мягкий на IP); `429 RATE_LIMITED` с `Retry-After`;
 - `frame-ancestors` на странице iframe и проверка `Origin` = origin ОКО на `/widget/ratings`;
-- экранирование текста при выводе, `comment` ≤ 500 символов, тело запроса ≤ 16 КБ.
+- экранирование текста при выводе, `comment` ≤ 500 символов, тело запроса ≤ 16 КБ (кроме `/widget/ratings` с вложениями — ≤ 3 МБ).
 
 **Не в MVP:** SSO для оценивающих (идентификатор по `lichnost_id`). Идея: когда SSO оценивающих появится, источник идентификатора подменяется в `auth`, остальной код не меняется. Решение и сроки — за заказчиком.
 
@@ -223,7 +226,7 @@
 **Чего нет (для тест-плана):**
 - отказ SSO (503 без провайдера) и отказ БД на живом приёме — только юнит-тест маппинга ошибок;
 - лимит 429 на приёме оценок интеграционно (юнит-тест лимитера есть);
-- тело > 16 КБ на уровне nginx (400 вместо 413);
+- тело > 16 КБ на уровне nginx (400 вместо 413; для `/widget/ratings` — > 3 МБ);
 - нагрузка 50 rps — нагрузочных скриптов в репозитории нет, цифра нигде не подтверждена;
 - релизы и окна «до/после» — нечего тестировать, пока нет модуля;
 - XSS-текст отзыва в ленте (экранирование проверено косвенно);

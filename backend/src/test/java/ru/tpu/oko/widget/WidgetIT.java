@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ru.tpu.oko.support.IntegrationTest;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.hamcrest.Matchers.containsString;
@@ -79,7 +80,54 @@ class WidgetIT extends IntegrationTest {
                 .andExpect(jsonPath("$.question").value("Как вам сервис?"))
                 .andExpect(jsonPath("$.askIntervalDays").value(14))
                 .andExpect(jsonPath("$.commentThreshold").value(3))
-                .andExpect(jsonPath("$.position").value("bottom-right"));
+                .andExpect(jsonPath("$.position").value("bottom-right"))
+                .andExpect(jsonPath("$.accentColor").value("#177b2d"))
+                .andExpect(jsonPath("$.allowScreenshots").value(false))
+                .andExpect(jsonPath("$.followUpQuestions").isEmpty())
+                .andExpect(jsonPath("$.settingsVersion").value(1));
+    }
+
+    @Test
+    void widgetSettingsAndConfigCarryCustomization() throws Exception {
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, Map.of(
+                "question", "Как вам кабинет?",
+                "askIntervalDays", 14,
+                "commentThreshold", 3,
+                "position", "bottom-right",
+                "widgetEnabled", true,
+                "accentColor", "#123456",
+                "allowScreenshots", true,
+                "followUpQuestions", List.of(
+                        Map.of("id", "q1", "prompt", "Где вам неудобно?", "type", "choice",
+                                "options", List.of("phone", "desktop"), "required", true),
+                        Map.of("id", "q2", "prompt", "Что ещё?", "type", "text", "required", false)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accentColor").value("#123456"))
+                .andExpect(jsonPath("$.allowScreenshots").value(true))
+                .andExpect(jsonPath("$.followUpQuestions[0].type").value("choice"))
+                .andExpect(jsonPath("$.followUpQuestions[0].options[1]").value("desktop"))
+                .andExpect(jsonPath("$.followUpQuestions[0].required").value(true))
+                .andExpect(jsonPath("$.followUpQuestions[1].options").isEmpty());
+
+        perform(get(API + "/widget/config").header("X-Api-Key", publicKey))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accentColor").value("#123456"))
+                .andExpect(jsonPath("$.allowScreenshots").value(true))
+                .andExpect(jsonPath("$.followUpQuestions[0].prompt").value("Где вам неудобно?"))
+                .andExpect(jsonPath("$.followUpQuestions[1].type").value("text"))
+                .andExpect(jsonPath("$.settingsVersion").value(2));
+    }
+
+    @Test
+    void widgetSettingsRejectBadCustomization() throws Exception {
+        Map<String, Object> body = Map.of(
+                "question", "Как вам?", "askIntervalDays", 14, "commentThreshold", 3,
+                "position", "bottom-right", "widgetEnabled", true,
+                "followUpQuestions", List.of(
+                        Map.of("id", "q1", "prompt", "?", "type", "choice", "options", List.of("one"), "required", true)));
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[0].field").value("followUpQuestions[0].options"));
     }
 
     @Test

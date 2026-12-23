@@ -75,6 +75,10 @@ export function buildSeed(now = new Date()) {
     commentThreshold: 3,
     position: 'bottom-right',
     widgetEnabled: true,
+    accentColor: '#177b2d',
+    allowScreenshots: false,
+    followUpQuestions: [],
+    version: 1,
     updatedAt: iso(daysAgo(30)),
   });
   const widgetSettings = { 1: { ...defaultSettings(), question: 'Как вам личный кабинет?' }, 2: defaultSettings(), 3: defaultSettings() };

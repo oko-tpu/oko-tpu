@@ -4,6 +4,10 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -59,5 +63,17 @@ public class StatsController {
                                         @RequestParam(defaultValue = "1") @Min(1) int page,
                                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         return stats.reviews(productId, serviceId, from, to, minScore, maxScore, hasComment, version, page, size);
+    }
+
+    @GetMapping("/products/{productId}/ratings/{ratingId}/attachments/{attachmentId}")
+    public ResponseEntity<byte[]> attachment(@PathVariable long productId, @PathVariable long ratingId,
+                                             @PathVariable long attachmentId) {
+        StatsDtos.Attachment attachment = stats.attachment(productId, ratingId, attachmentId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(attachment.contentType()))
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"screenshot-" + attachmentId + "\"")
+                .body(attachment.data());
     }
 }

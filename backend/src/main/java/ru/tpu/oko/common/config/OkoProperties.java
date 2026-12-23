@@ -27,6 +27,7 @@ public record OkoProperties(
         /** Окно «одна оценка от человека на продукт». */
         @DefaultValue("14d") Duration dedupWindow,
         @Valid @DefaultValue Monitoring monitoring,
+        @Valid @DefaultValue Attachments attachments,
         @Valid @DefaultValue RateLimits rateLimit) {
 
     public OkoProperties {
@@ -57,6 +58,21 @@ public record OkoProperties(
     public record Monitoring(
             /** Статус старше порога показывается как «нет данных». */
             @DefaultValue("5m") Duration staleAfter) {
+    }
+
+    /** Ограничения хранилища скриншотов. maxBytes = 0 — без общего лимита. */
+    public record Attachments(
+            @DefaultValue("536870912") long maxBytes,
+            @DefaultValue("180d") Duration retention) {
+
+        public Attachments {
+            if (maxBytes < 0) {
+                throw new IllegalArgumentException("oko.attachments.max-bytes не может быть отрицательным");
+            }
+            if (retention == null || retention.isZero() || retention.isNegative()) {
+                throw new IllegalArgumentException("oko.attachments.retention должен быть положительным");
+            }
+        }
     }
 
     /** Лимиты запросов в минуту. Лимит по IP мягкий: в общежитиях много людей за одним адресом. */

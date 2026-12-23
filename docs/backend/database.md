@@ -247,6 +247,53 @@ ALTER TABLE service_status ADD COLUMN event_type text NOT NULL DEFAULT 'STATUS_C
 
 Журнал хранит все принятые события, включая непривязанные к сервису. Уникальный `event_id` обеспечивает идемпотентность: повтор с тем же содержимым — `200 duplicate`, с другим — `409`. Автоматической очистки журнала нет: так повтор после длительного простоя остаётся идемпотентным. Неизвестный `resource_id` привязывается к сервису позже — при создании сервиса или назначении `monitoring_ref`.
 
+## V3: кастомизация виджета
+
+```sql
+ALTER TABLE widget_settings
+    ADD COLUMN accent_color text NOT NULL DEFAULT '#177b2d'
+        CHECK (accent_color ~ '^#[0-9a-fA-F]{6}$'),
+    ADD COLUMN allow_screenshots boolean NOT NULL DEFAULT false,
+    ADD COLUMN follow_up_questions text NOT NULL DEFAULT '[]';
+
+ALTER TABLE rating
+    ADD COLUMN answers jsonb NOT NULL DEFAULT '[]'::jsonb;
+
+CREATE TABLE rating_attachment (
+    id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    rating_id    bigint NOT NULL REFERENCES rating(id) ON DELETE CASCADE,
+    content_type text NOT NULL CHECK (content_type IN ('image/jpeg', 'image/png')),
+    data         bytea NOT NULL CHECK (octet_length(data) <= 614400),
+    created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX rating_attachment_rating_idx ON rating_attachment (rating_id);
+```
+
+Доп. вопросы хранятся JSON-строкой: их немного (до трёх), а читаются они только вместе с настройками и при приёме оценки. В `rating.answers` лежит снимок вопроса и ответа; так старые отзывы не меняют смысл после правки вопросов.
+
+Скриншоты клиент сжимает в браузере (JPEG, до 600 КБ каждый) и присылает base64 в JSON. Backend читает размеры из заголовка до полного декодирования, отсекает ширину или высоту больше 1600 пикселей и перекодирует файл в JPEG. Одновременно сервер обрабатывает не более двух изображений; при занятости обоих слотов ответ — `429` с `Retry-After`. Байты хранятся в `rating_attachment`. Доступ к вложению проверяется по продукту и сессии панели.
+
+## V4: версии настроек и очистка вложений
+
+```sql
+ALTER TABLE widget_settings ADD COLUMN version bigint NOT NULL DEFAULT 1;
+
+CREATE TABLE widget_settings_history (
+    product_id          bigint NOT NULL REFERENCES product(id),
+    version             bigint NOT NULL,
+    allow_screenshots   boolean NOT NULL,
+    follow_up_questions text NOT NULL,
+    created_at          timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (product_id, version)
+);
+
+CREATE INDEX rating_attachment_created_idx ON rating_attachment (created_at);
+```
+
+Перед сохранением настроек backend увеличивает `version` и кладёт снимок доп. вопросов и разрешения скриншотов в `widget_settings_history`. Форма помнит версию, с которой открылась. Старый снимок принимается в течение 30 минут после появления следующей версии (по её `created_at`); последующие изменения этот срок не продлевают. Просроченная или неизвестная версия возвращает `400` с полем `settingsVersion`, и виджет предлагает обновить форму. Текущая версия срока действия не имеет.
+
+Старые скриншоты удаляет фоновая задача: `oko.attachments.retention` (по умолчанию 180 дней). Общий объём вложений ограничен `oko.attachments.max-bytes` (по умолчанию 512 МБ); при превышении приём оценки со скриншотами возвращает `VALIDATION_ERROR` с полем `screenshots`. Лимит на одну оценку — два скриншота по 600 КБ.
+
 ## Что вынесено в код, а не в БД
 
 - Лимит «одна оценка за 14 дней» — запрос по `rating_dedup_idx` под advisory-lock, отдельной таблицы нет.

@@ -12,6 +12,7 @@ npm run demo          # мок-сервер + панель + тестовые с
 ```
 
 - Панель: http://localhost:5173 → «Войти через ТПУ» → в заглушке выбрать пользователя (Иванов — владелец, «Администратор ЦЭУ» видит всё).
+- Кастомизация виджета — вкладка «Виджет» у продукта: акцентный цвет, дополнительные вопросы, скриншоты и предпросмотр.
 - Сайты с виджетом: http://localhost:5500 (HTML), http://localhost:5501 (PHP, нужен `php`), http://localhost:5502 (React).
 - Поставил оценку на сайте → она сразу видна в панели: «Личный кабинет студента» → «Отзывы».
 - Чтобы виджет показался снова, очисти localStorage сайта (DevTools → Application → Local Storage).
@@ -60,7 +61,7 @@ frontend/
 │   └── pages/
 │       ├── DashboardPage      дерево продукт → сервисы
 │       ├── ProductCreatePage  регистрация → сразу ключ и «Интеграция»
-│       └── product/           вкладки: Обзор, Отзывы, Релизы, Интеграция, Сервисы, Настройки
+│       └── product/           вкладки: Обзор, Отзывы, Релизы, Виджет, Интеграция, Сервисы, Настройки
 ├── widget/src/
 │   ├── loader.js              ставится на чужой сайт
 │   ├── frame.js, frame.css    форма оценки внутри iframe (страницу iframe генерирует backend)
@@ -94,7 +95,7 @@ loader.js: смотрит localStorage сайта
 
 Если hello не пришёл за 2 с или ready — ещё за 2,5 с, loader молча удаляет iframe. Поэтому выключенный, медленный или отвечающий 500 сервер для сайта незаметен. Это проверяет `npm run test:widget` (23 проверки).
 
-Вес после сборки: loader.js ≈ 1,4 КБ gzip, весь виджет ≈ 4,2 КБ (лимиты 10 и 30 КБ).
+Вес после сборки: loader.js ≈ 1,4 КБ gzip, весь виджет ≈ 5,9 КБ (лимиты 10 и 30 КБ).
 
 ## Связка с backend v1
 
@@ -153,4 +154,4 @@ loader.js: смотрит localStorage сайта
 - Prism (мок по OpenAPI): https://docs.stoplight.io/docs/prism/674b27b261c3c-prism-overview
 - Playwright (e2e): https://playwright.dev/docs/intro
 
-**Как читать этот код**: начни с `src/api/hooks.ts` → `pages/DashboardPage.tsx` → `pages/product/IntegrationTab.tsx`. Виджет: `widget/src/loader.js`, потом `frame.js`. Каждый файл начинается с комментария, зачем он нужен.
+**Как читать этот код**: начни с `src/api/hooks.ts` → `pages/DashboardPage.tsx` → `pages/product/WidgetTab.tsx` → `pages/product/IntegrationTab.tsx`. Виджет: `widget/src/loader.js`, потом `frame.js`.

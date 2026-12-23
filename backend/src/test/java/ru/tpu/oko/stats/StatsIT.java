@@ -18,14 +18,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class StatsIT extends IntegrationTest {
     private static final ZoneId TOMSK = ZoneId.of("Asia/Tomsk");
 
-    private void rating(long productId, Long serviceId, int score, String comment, Instant at) {
-        jdbc.update("""
+    private long rating(long productId, Long serviceId, int score, String comment, Instant at) {
+        long id = jdbc.queryForObject("""
                 insert into rating (product_id, service_id, score, comment, rater_hash, source, created_at)
                 values (?, ?, ?, ?, ?, 'widget', ?)
-                """, productId, serviceId, score, comment, new byte[32], Timestamp.from(at));
+                returning id
+                """, Long.class, productId, serviceId, score, comment, new byte[32], Timestamp.from(at));
         LocalDate day = at.atZone(TOMSK).toLocalDate();
         daily(productId, 0, day, score);
         if (serviceId != null) daily(productId, serviceId, day, score);
+        return id;
     }
 
     private void daily(long productId, long serviceId, LocalDate day, int score) {
@@ -110,6 +112,21 @@ class StatsIT extends IntegrationTest {
                 .andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.items[0].score").value(2));
         perform(get(API + "/products/{id}/ratings", product).with(as(STRANGER))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void commentFilterIncludesAnswersToAdditionalQuestions() throws Exception {
+        long product = createProduct(OWNER, "Кабинет", "https://cabinet.example.org");
+        Instant at = clock.instant();
+        long withAnswer = rating(product, null, 2, null, at.minusSeconds(1));
+        jdbc.update("update rating set answers = cast(? as jsonb) where id = ?",
+                "[{\"questionId\":\"q1\",\"question\":\"Где неудобно?\",\"answer\":\"На телефоне\"}]", withAnswer);
+        rating(product, null, 2, null, at);
+
+        perform(get(API + "/products/{id}/ratings", product).with(as(OWNER)).param("hasComment", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalItems").value(1))
+                .andExpect(jsonPath("$.items[0].answers[0].answer").value("На телефоне"));
     }
 
     @Test
