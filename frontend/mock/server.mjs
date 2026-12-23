@@ -28,13 +28,14 @@ const sessions = new Map(); // token -> userId
 let mode = { widget: 'ok' };
 let attachmentSeq = 0;
 const MAX_SCREENSHOT_BYTES = 600 * 1024;
-const MAX_IMAGE_SIDE = 4096;
-const MAX_IMAGE_PIXELS = 16_000_000;
+const MAX_IMAGE_SIDE = 1600;
+const SETTINGS_GRACE_MS = 30 * 60 * 1000;
 
 function settingsSnapshot(settings) {
   return {
     allowScreenshots: !!settings.allowScreenshots,
     followUpQuestions: settings.followUpQuestions ?? [],
+    createdAt: settings.updatedAt,
   };
 }
 const settingsHistory = new Map();
@@ -419,8 +420,8 @@ function readWidgetScreenshots(screenshots, settings) {
       return;
     }
     if (dimensions.width <= 0 || dimensions.height <= 0 || dimensions.width > MAX_IMAGE_SIDE
-      || dimensions.height > MAX_IMAGE_SIDE || dimensions.width * dimensions.height > MAX_IMAGE_PIXELS) {
-      d.push({ field: `${field}.data`, message: 'недопустимый размер изображения' });
+      || dimensions.height > MAX_IMAGE_SIDE) {
+      d.push({ field: `${field}.data`, message: 'сторона изображения должна быть не больше 1600 пикселей' });
       return;
     }
     out.push({ contentType: s.contentType, data: s.data });
@@ -429,15 +430,23 @@ function readWidgetScreenshots(screenshots, settings) {
   return out;
 }
 
+function ratingSettings(productId, requestedVersion) {
+  const current = db.widgetSettings[productId] ?? {};
+  if (requestedVersion == null || requestedVersion === current.version) return current;
+  const history = settingsHistory.get(productId);
+  const previous = history?.get(requestedVersion);
+  const successor = history?.get(requestedVersion + 1);
+  if (Number.isInteger(requestedVersion) && previous && successor
+      && Date.parse(successor.createdAt) > Date.now() - SETTINGS_GRACE_MS) return previous;
+  throw validation([{ field: 'settingsVersion', message: 'Версия настроек виджета больше не действует' }]);
+}
+
 function acceptRating(product, body, source) {
   if (product.status !== 'active') throw new ApiError(403, 'PRODUCT_INACTIVE', 'Продукт не принимает оценки');
   if (body.serviceId != null && !db.services.some((s) => s.id === body.serviceId && s.productId === product.id && s.status === 'active')) {
     throw validation([{ field: 'serviceId', message: 'сервис не принадлежит продукту' }]);
   }
-  const currentSettings = db.widgetSettings[product.id] ?? {};
-  const requestedVersion = Number.isInteger(body.settingsVersion) ? body.settingsVersion : currentSettings.version;
-  const history = settingsHistory.get(product.id);
-  const settings = (requestedVersion != null && history?.get(requestedVersion)) || currentSettings;
+  const settings = source === 'widget' ? ratingSettings(product.id, body.settingsVersion) : {};
   const answers = source === 'widget' ? readWidgetAnswers(body, settings) : [];
   const screenshots = source === 'widget' ? readWidgetScreenshots(body.screenshots, settings) : [];
   const since = Date.now() - DUPLICATE_WINDOW_DAYS * 86400000;

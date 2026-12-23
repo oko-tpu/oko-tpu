@@ -193,21 +193,49 @@ class RatingIntakeIT extends IntegrationTest {
         long initialVersion = jdbc.queryForObject("select version from widget_settings where product_id = ?",
                 Long.class, productId);
         assertThat(initialVersion).isEqualTo(1);
+        // Первая версия могла быть активна задолго до открытия формы.
+        clock.advance(Duration.ofDays(30));
 
-        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, Map.of(
+        Map<String, Object> newSettings = Map.of(
                 "question", "Как вам?",
                 "askIntervalDays", 14,
                 "commentThreshold", 3,
                 "position", "bottom-right",
                 "widgetEnabled", true,
                 "followUpQuestions", List.of(Map.of(
-                        "id", "q1", "prompt", "Новый обязательный вопрос", "type", "text", "required", true)))))
+                        "id", "q1", "prompt", "Новый обязательный вопрос", "type", "text", "required", true)));
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, newSettings))
                 .andExpect(status().isOk());
 
+        clock.advance(Duration.ofMinutes(30).minusSeconds(1));
         widget(publicKey, OKO_ORIGIN, Map.of(
                 "score", 2,
                 "raterId", "browser-uuid-0012",
                 "settingsVersion", initialVersion))
+                .andExpect(status().isCreated());
+
+        // Ещё одно сохранение не продлевает срок уже заменённой версии.
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, newSettings))
+                .andExpect(status().isOk());
+        clock.advance(Duration.ofSeconds(1));
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2, "raterId", "expired-form", "settingsVersion", initialVersion))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field == 'settingsVersion')]").exists());
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2, "raterId", "unknown-form", "settingsVersion", 999,
+                "answers", List.of(Map.of("questionId", "q1", "value", "Ответ"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field == 'settingsVersion')]").exists());
+        assertThat(jdbc.queryForObject("select count(*) from rating", Long.class)).isEqualTo(1L);
+
+        // Текущая версия остаётся действительной независимо от времени её создания.
+        long currentVersion = jdbc.queryForObject("select version from widget_settings where product_id = ?",
+                Long.class, productId);
+        clock.advance(Duration.ofDays(30));
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2, "raterId", "current-form", "settingsVersion", currentVersion,
+                "answers", List.of(Map.of("questionId", "q1", "value", "Ответ"))))
                 .andExpect(status().isCreated());
     }
 
@@ -294,6 +322,14 @@ class RatingIntakeIT extends IntegrationTest {
                 "screenshots", List.of(screenshot)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details[?(@.field == 'screenshots')]").exists());
+
+        clock.advance(Duration.ofMinutes(30));
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2, "raterId", "expired-screenshot-form", "settingsVersion", allowedVersion,
+                "screenshots", List.of(screenshot)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field == 'settingsVersion')]").exists());
+        assertThat(jdbc.queryForObject("select count(*) from rating_attachment", Long.class)).isEqualTo(1L);
     }
 
     @Test

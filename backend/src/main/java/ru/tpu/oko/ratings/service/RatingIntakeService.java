@@ -23,6 +23,7 @@ import ru.tpu.oko.ratings.api.WidgetScreenshot;
 import ru.tpu.oko.ratings.api.ServerRatingRequest;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -41,6 +42,7 @@ import java.util.Set;
 public class RatingIntakeService {
 
     private static final int MAX_SCREENSHOT_BYTES = 600 * 1024;
+    private static final Duration SETTINGS_GRACE_PERIOD = Duration.ofMinutes(30);
 
     private final PublicKeyService keys;
     private final RateLimiter rateLimiter;
@@ -101,23 +103,26 @@ public class RatingIntakeService {
     }
 
     /**
-     * Для формы, открытой до изменения настроек, берём снимок именно той версии: иначе новые
-     * обязательные вопросы не дадут сохранить уже заполненный отзыв.
+     * Уже открытые формы могут использовать старый снимок в течение 30 минут после его замены.
+     * Текущая версия не ограничена по времени.
      */
     private RatingSettings resolveSettings(long productId, Long requestedVersion) {
         WidgetSettings current = keys.widgetSettings(productId).orElse(null);
         if (current == null) {
+            if (requestedVersion != null) {
+                throw ApiException.validation("settingsVersion", "Версия настроек виджета больше не действует");
+            }
             return new RatingSettings(List.of(), false);
         }
         if (requestedVersion == null || requestedVersion.longValue() == current.getVersion()) {
             return new RatingSettings(questionCodec.parse(current.getFollowUpQuestions()),
                     current.isAllowScreenshots());
         }
-        return settingsHistory.find(productId, requestedVersion)
+        return settingsHistory.findRecentlySuperseded(productId, requestedVersion,
+                        clock.instant().minus(SETTINGS_GRACE_PERIOD))
                 .map(snapshot -> new RatingSettings(questionCodec.parse(snapshot.followUpQuestions()),
                         snapshot.allowScreenshots()))
-                .orElseGet(() -> new RatingSettings(questionCodec.parse(current.getFollowUpQuestions()),
-                        current.isAllowScreenshots()));
+                .orElseThrow(() -> ApiException.validation("settingsVersion", "Версия настроек виджета больше не действует"));
     }
 
     private ResolvedKey requireKey(String apiKey, KeyType expected) {

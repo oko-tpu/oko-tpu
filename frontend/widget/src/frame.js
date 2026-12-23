@@ -116,7 +116,7 @@
   function choose(score) {
     var needsComment = score <= (config.commentThreshold || 3);
     if (needsComment || hasFollowUps() || config.allowScreenshots) renderDetails(score);
-    else submit(score, null, null, [], [], null);
+    else submit(score, null, null, [], [], null, function () { renderDetails(score, { expired: true }); });
   }
 
   function readFile(file) {
@@ -169,15 +169,25 @@
     });
   }
 
-  function renderDetails(score) {
+  function fieldValue(field) {
+    if (field.type === 'choice') {
+      var selected = field.radios.find(function (radio) { return radio.checked; });
+      return selected ? selected.value : '';
+    }
+    return field.input.value.trim();
+  }
+
+  function renderDetails(score, draft) {
+    draft = draft || {};
     var c = card();
     c.appendChild(el('p', { id: 'oko-q', class: 'oko-q' }, 'Ваша оценка: ' + score + ' из 5'));
     var needsComment = score <= (config.commentThreshold || 3);
     var area = null;
-    if (needsComment) {
+    if (needsComment || draft.comment) {
       var label = el('label', { class: 'oko-label', for: 'oko-text' }, 'Что не понравилось? Что можно улучшить?');
       area = el('textarea', { id: 'oko-text', class: 'oko-text', maxlength: '500', rows: '3' });
-      var count = el('div', { class: 'oko-count', 'aria-live': 'polite' }, '0 / 500');
+      area.value = draft.comment || '';
+      var count = el('div', { class: 'oko-count', 'aria-live': 'polite' }, area.value.length + ' / 500');
       area.addEventListener('input', function () { count.textContent = area.value.length + ' / 500'; });
       c.appendChild(label);
       c.appendChild(area);
@@ -187,6 +197,9 @@
     var questions = config.followUpQuestions || [];
     var fields = [];
     questions.forEach(function (q) {
+      var previous = (draft.answers || []).find(function (answer) {
+        return answer.question.id === q.id && answer.question.prompt === q.prompt && answer.question.type === q.type;
+      });
       var fieldset = el('fieldset', { class: 'oko-fieldset' });
       fieldset.appendChild(el('legend', { class: 'oko-label' }, q.prompt + (q.required ? ' *' : '')));
       if (q.type === 'choice') {
@@ -196,6 +209,7 @@
           var id = 'oko-' + q.id + '-' + index;
           var label = el('label', { class: 'oko-option', for: id });
           var input = el('input', { type: 'radio', id: id, name: 'oko-answer-' + q.id, value: option });
+          input.checked = !!previous && previous.value === option;
           radios.push(input);
           label.appendChild(input);
           label.appendChild(el('span', null, option));
@@ -205,6 +219,7 @@
         fields.push({ question: q, type: 'choice', radios: radios });
       } else {
         var input = el('input', { type: 'text', class: 'oko-input', maxlength: '500', 'aria-label': q.prompt });
+        if (previous) input.value = previous.value;
         fieldset.appendChild(input);
         fields.push({ question: q, type: 'text', input: input });
       }
@@ -214,7 +229,7 @@
     var error = el('p', { class: 'oko-error', role: 'alert' });
     error.hidden = true;
 
-    var files = [];
+    var files = config.allowScreenshots ? (draft.files || []) : [];
     if (config.allowScreenshots) {
       var fileFieldset = el('fieldset', { class: 'oko-fieldset' });
       fileFieldset.appendChild(el('legend', { class: 'oko-label' }, 'Скриншоты (до 2)'));
@@ -260,6 +275,7 @@
       fileFieldset.appendChild(fileInput);
       fileFieldset.appendChild(fileList);
       c.appendChild(fileFieldset);
+      if (files.length) renderFiles();
     }
     c.appendChild(error);
 
@@ -267,22 +283,55 @@
     var hasRequired = questions.some(function (q) { return q.required; });
     var send = el('button', { type: 'button', class: 'oko-btn oko-btn-primary' }, 'Отправить');
     var skip = null;
+    var refresh = el('button', { type: 'button', class: 'oko-btn oko-btn-primary' }, 'Обновить форму');
+    refresh.hidden = true;
+    refresh.disabled = true;
+
+    function showExpired() {
+      error.textContent = 'Настройки виджета изменились. Обновите форму, чтобы отправить отзыв.';
+      error.hidden = false;
+      send.disabled = true;
+      send.hidden = true;
+      if (skip) {
+        skip.disabled = true;
+        skip.hidden = true;
+      }
+      refresh.hidden = false;
+      refresh.disabled = false;
+      resize();
+    }
+
+    refresh.addEventListener('click', function () {
+      refresh.disabled = true;
+      request('/config').then(function (r) { return r.ok ? r.json() : null; }).then(function (fresh) {
+        if (finished) return;
+        if (!fresh || !fresh.enabled) throw new Error('config unavailable');
+        var saved = {
+          comment: area ? area.value : '',
+          answers: fields.map(function (field) { return { question: field.question, value: fieldValue(field) }; }),
+          files: files.slice(),
+        };
+        config = fresh;
+        applyAccent();
+        renderDetails(score, saved);
+      }).catch(function () {
+        if (finished) return;
+        error.textContent = 'Не удалось обновить настройки виджета. Попробуйте ещё раз.';
+        error.hidden = false;
+        refresh.disabled = false;
+        resize();
+      });
+    });
+
     if (!hasRequired) {
       skip = el('button', { type: 'button', class: 'oko-btn' }, 'Пропустить');
-      skip.addEventListener('click', function () { submit(score, null, [skip, send], [], [], error); });
+      skip.addEventListener('click', function () { submit(score, null, [skip, send], [], [], error, showExpired); });
     }
     send.addEventListener('click', function () {
       var answers = [];
       for (var i = 0; i < fields.length; i++) {
         var field = fields[i];
-        var value = '';
-        if (field.type === 'choice') {
-          for (var j = 0; j < field.radios.length; j++) {
-            if (field.radios[j].checked) { value = field.radios[j].value; break; }
-          }
-        } else {
-          value = field.input.value.trim();
-        }
+        var value = fieldValue(field);
         if (!value) {
           if (field.question.required) {
             error.textContent = 'Ответьте на обязательный вопрос: ' + field.question.prompt;
@@ -298,12 +347,12 @@
       var buttons = skip ? [skip, send] : [send];
       error.hidden = true;
       if (!files.length) {
-        submit(score, comment, buttons, answers, [], error);
+        submit(score, comment, buttons, answers, [], error, showExpired);
         return;
       }
       buttons.forEach(function (b) { b.disabled = true; });
       Promise.all(files.map(compressShot)).then(function (shots) {
-        submit(score, comment, buttons, answers, shots, error);
+        submit(score, comment, buttons, answers, shots, error, showExpired);
       }).catch(function () {
         buttons.forEach(function (b) { b.disabled = false; });
         error.textContent = 'Не удалось подготовить скриншот. Попробуйте другое изображение.';
@@ -313,7 +362,9 @@
     });
     if (skip) actions.appendChild(skip);
     actions.appendChild(send);
+    actions.appendChild(refresh);
     c.appendChild(actions);
+    if (draft.expired) showExpired();
     resize();
     if (area) area.focus();
   }
@@ -325,7 +376,7 @@
     setTimeout(close, 2500);
   }
 
-  function submit(score, comment, lock, answers, screenshots, errorElement) {
+  function submit(score, comment, lock, answers, screenshots, errorElement, onExpired) {
     function fail(message) {
       if (errorElement) {
         errorElement.textContent = message;
@@ -359,6 +410,12 @@
           return;
         }
         return r.json().catch(function () { return null; }).then(function (body) {
+          if (onExpired && body && body.details && body.details.some(function (detail) {
+            return detail.field === 'settingsVersion';
+          })) {
+            onExpired();
+            return;
+          }
           var message = body && body.message ? body.message : 'Не удалось отправить оценку.';
           if (body && body.details && body.details.length) {
             message = body.details.map(function (detail) { return detail.message; }).join(' ');

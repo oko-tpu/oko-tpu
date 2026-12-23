@@ -18,23 +18,45 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.concurrent.Semaphore;
 
 /**
  * Проверяет скриншот как настоящее изображение и перекодирует его в JPEG.
- * Так отсекаются файлы с поддельной сигнатурой, снимаются метаданные и исключается
- * декомпрессионная бомба: размеры читаются из заголовка до полного декодирования.
+ * Размеры читаются из заголовка до декодирования. Лимит одновременных операций
+ * защищает память сервера при параллельной загрузке изображений.
  */
 @Component
 public class ScreenshotProcessor {
 
     static final int MAX_SCREENSHOT_BYTES = 600 * 1024;
-    static final int MAX_SIDE = 4096;
-    static final int MAX_PIXELS = 16_000_000;
+    static final int MAX_SIDE = 1600;
+    private static final int MAX_CONCURRENT_PROCESSING = 2;
+
+    private final Semaphore processingSlots;
+
+    public ScreenshotProcessor() {
+        this(new Semaphore(MAX_CONCURRENT_PROCESSING));
+    }
+
+    ScreenshotProcessor(Semaphore processingSlots) {
+        this.processingSlots = processingSlots;
+    }
 
     public NewAttachment process(String contentType, byte[] data, String field) {
         if (data == null || data.length == 0 || data.length > MAX_SCREENSHOT_BYTES) {
             throw ApiException.validation(field, "размер должен быть до 600 КБ");
         }
+        if (!processingSlots.tryAcquire()) {
+            throw ApiException.rateLimited(1);
+        }
+        try {
+            return processImage(contentType, data, field);
+        } finally {
+            processingSlots.release();
+        }
+    }
+
+    private NewAttachment processImage(String contentType, byte[] data, String field) {
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
             if (input == null) {
                 throw ApiException.validation(field, "не удалось прочитать изображение");
@@ -51,9 +73,8 @@ public class ScreenshotProcessor {
                 }
                 int width = reader.getWidth(0);
                 int height = reader.getHeight(0);
-                if (width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE
-                        || (long) width * height > MAX_PIXELS) {
-                    throw ApiException.validation(field, "недопустимый размер изображения");
+                if (width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE) {
+                    throw ApiException.validation(field, "сторона изображения должна быть не больше 1600 пикселей");
                 }
                 BufferedImage source = reader.read(0);
                 if (source == null) {

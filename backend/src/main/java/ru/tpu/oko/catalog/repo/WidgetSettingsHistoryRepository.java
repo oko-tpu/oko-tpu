@@ -33,14 +33,20 @@ public class WidgetSettingsHistoryRepository {
                 .update();
     }
 
-    public Optional<Snapshot> find(long productId, long version) {
+    /** Старая версия действительна только некоторое время после появления следующей. */
+    public Optional<Snapshot> findRecentlySuperseded(long productId, long version, Instant cutoff) {
         List<Snapshot> rows = jdbc.sql("""
-                        select allow_screenshots, follow_up_questions
-                        from widget_settings_history
-                        where product_id = :productId and version = :version
+                        select previous.allow_screenshots, previous.follow_up_questions
+                        from widget_settings_history previous
+                        join widget_settings_history successor
+                          on successor.product_id = previous.product_id
+                         and successor.version = previous.version + 1
+                        where previous.product_id = :productId and previous.version = :version
+                          and successor.created_at > :cutoff
                         """)
                 .param("productId", productId)
                 .param("version", version)
+                .param("cutoff", Timestamp.from(cutoff))
                 .query((rs, rowNum) -> new Snapshot(rs.getBoolean("allow_screenshots"),
                         rs.getString("follow_up_questions")))
                 .list();
