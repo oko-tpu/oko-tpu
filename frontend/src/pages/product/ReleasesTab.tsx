@@ -1,4 +1,3 @@
-// Релизы: метка (дата, версия, название), изменение средней «до/после» и форма добавления.
 import { useState } from 'react';
 import { ActionIcon, Button, Card, Group, Menu, Modal, Select, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
@@ -23,7 +22,7 @@ function Delta({ productId, releaseId }: { productId: number; releaseId: number 
   return (
     <Group gap={6} className="tabular" wrap="nowrap">
       <Text size="sm">{formatAverage(cmp.data.before.stats.average)} → {formatAverage(cmp.data.after.stats.average)}</Text>
-      <Text size="sm" fw={600} c={low ? 'gray.6' : d < 0 ? 'red.7' : 'teal.7'}>({d > 0 ? '+' : ''}{formatAverage(d)})</Text>
+      <Text size="sm" fw={600} c={low ? 'gray.6' : d < 0 ? 'red.7' : 'tpu.8'}>({d > 0 ? '+' : ''}{formatAverage(d)})</Text>
       {low && <Text size="xs" c="dimmed">мало оценок</Text>}
     </Group>
   );

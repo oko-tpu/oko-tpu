@@ -1,6 +1,3 @@
-// Короткие имена для типов из контракта. Сами типы генерируются:
-//   npm run gen:api   (contracts/oko-openapi.yaml → src/api/schema.d.ts)
-// Руками schema.d.ts не правим: поменялся контракт — перегенерировали.
 import type { components } from './schema';
 
 type S = components['schemas'];

@@ -1,13 +1,6 @@
 /*
- * ОКО ТПУ — loader.js (виджет v1).
- * Вставляется на чужой сайт одной строкой:
- *   <script async src="https://oko.tpu.ru/widget/v1/loader.js" data-key="pk_..."></script>
- *
- * Правила (AGENTS.md, раздел «Виджет»):
- * - ничего не делаем до события load и не блокируем рендер страницы;
- * - в глобальную область ничего не кладём;
- * - из DOM хоста трогаем только свой контейнер в конце body;
- * - при любой ошибке молча убираем контейнер: ни alert, ни console.error.
+ * Загрузчик виджета. Ставится на сайт одной строкой:
+ * <script async src="https://oko.tpu.ru/widget/v1/loader.js" data-key="pk_..."></script>
  */
 (function () {
   'use strict';

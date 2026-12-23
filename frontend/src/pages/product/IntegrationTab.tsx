@@ -1,10 +1,3 @@
-// Вкладка «Интеграция»: код вставки виджета, разрешённые сайты, ключи, настройки виджета, серверный API.
-//
-// Про ключи (AGENTS.md, контракт listKeys):
-// - полный ключ, и публичный, и секретный, приходит только в ответе на выпуск или перевыпуск — показываем его сразу;
-// - потом виден только префикс; потерянный ключ перевыпускают и меняют код на сайтах;
-// - ключи живут только в состоянии вкладки: не в localStorage, не в sessionStorage.
-// При создании продукта ключи не выпускаются — пустое состояние с кнопкой «Выпустить публичный ключ».
 import { useMemo, useState } from 'react';
 import {
   Alert, Badge, Button, Card, Code, Group, Modal, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Switch,
@@ -22,16 +15,12 @@ import { notifyError, notifyOk } from '../../components/notify';
 import { formatDate, ORIGIN_RE } from '../../lib/format';
 import { embedSnippet } from '../../lib/embed';
 
-// Панель, виджет и API живут на одном домене (в разработке — :5173, в проде — домен ОКО).
 const WIDGET_ORIGIN = window.location.origin;
 const KEY_PLACEHOLDER = 'ВАШ_ПУБЛИЧНЫЙ_КЛЮЧ';
 
-
 export function IntegrationTab({ product }: { product: Product }) {
   const id = product.id;
-  // Публичный ключ, выпущенный только что на этой вкладке: подставляется в код вставки, пока вкладка открыта.
   const [publicKey, setPublicKey] = useState<ApiKeyIssued | null>(null);
-  // Только что выпущенный ключ любого типа — в окно «скопируйте сейчас».
   const [issued, setIssued] = useState<ApiKeyIssued | null>(null);
   const onIssued = (k: ApiKeyIssued) => {
     if (k.type === 'public') setPublicKey(k);
@@ -57,7 +46,6 @@ export function IntegrationTab({ product }: { product: Product }) {
   );
 }
 
-// ── Код вставки ──
 function EmbedCard({ productId, publicKey, onIssued }: { productId: number; publicKey: ApiKeyIssued | null; onIssued: (k: ApiKeyIssued) => void }) {
   const services = useServices(productId);
   const keys = useKeys(productId, false);
@@ -83,7 +71,7 @@ function EmbedCard({ productId, publicKey, onIssued }: { productId: number; publ
       <Title order={4}>Код виджета</Title>
       <Text size="sm" c="dimmed" mb="sm">Вставьте этот код на все страницы сайта перед &lt;/body&gt;. Виджет подключается после загрузки страницы и не тормозит её; если сервер ОКО недоступен, он просто не появится.</Text>
       {publicKey ? (
-        <Alert color="teal" icon={<IconKey size={18} />} mb="sm" title="Публичный ключ выпущен">
+        <Alert color="tpu" icon={<IconKey size={18} />} mb="sm" title="Публичный ключ выпущен">
           <Text size="sm" mb={6}>Ключ уже подставлен в код ниже. Скопируйте код сейчас: после перезагрузки страницы полный ключ больше не покажется.</Text>
           <CopyBlock value={publicKey.key} label="Копировать ключ" />
         </Alert>
@@ -123,7 +111,6 @@ function EmbedCard({ productId, publicKey, onIssued }: { productId: number; publ
   );
 }
 
-// ── Разрешённые сайты ──
 function OriginsCard({ productId }: { productId: number }) {
   const origins = useOrigins(productId);
   const save = useReplaceOrigins(productId);
@@ -154,7 +141,6 @@ function OriginsCard({ productId }: { productId: number }) {
   );
 }
 
-// ── Ключи ──
 function KeysCard({ productId, onIssued }: { productId: number; onIssued: (k: ApiKeyIssued) => void }) {
   const [showRevoked, setShowRevoked] = useState(false);
   const keys = useKeys(productId, showRevoked);
@@ -192,10 +178,10 @@ function KeysCard({ productId, onIssued }: { productId: number; onIssued: (k: Ap
             <Table.Tbody>
               {keys.data.items.map((k) => (
                 <Table.Tr key={k.id}>
-                  <Table.Td><Badge variant="light" color={k.type === 'public' ? 'teal' : 'orange'}>{k.type === 'public' ? 'публичный' : 'секретный'}</Badge></Table.Td>
+                  <Table.Td><Badge variant="light" color={k.type === 'public' ? 'tpu' : 'orange'}>{k.type === 'public' ? 'публичный' : 'секретный'}</Badge></Table.Td>
                   <Table.Td><Code>{k.keyPrefix}…</Code></Table.Td>
                   <Table.Td><Text size="sm">{formatDate(k.createdAt)}</Text><Text size="xs" c="dimmed">{k.createdBy.fullName}</Text></Table.Td>
-                  <Table.Td>{k.revokedAt ? <Text size="sm" c="dimmed">отозван {formatDate(k.revokedAt)}</Text> : <Text size="sm" c="teal.7">действует</Text>}</Table.Td>
+                  <Table.Td>{k.revokedAt ? <Text size="sm" c="dimmed">отозван {formatDate(k.revokedAt)}</Text> : <Text size="sm" c="tpu.8">действует</Text>}</Table.Td>
                   <Table.Td>
                     {!k.revokedAt && (
                       <Group gap="xs" justify="flex-end" wrap="nowrap">
@@ -221,7 +207,7 @@ function IssuedKeyModal({ issued, onClose }: { issued: ApiKeyIssued | null; onCl
     <Modal opened={!!issued} onClose={onClose} title={issued?.type === 'secret' ? 'Новый секретный ключ' : 'Новый публичный ключ'} closeOnClickOutside={false}>
       {issued && (
         <Stack>
-          <Alert color={issued.type === 'secret' ? 'orange' : 'teal'} icon={<IconAlertTriangle size={18} />}>
+          <Alert color={issued.type === 'secret' ? 'orange' : 'tpu'} icon={<IconAlertTriangle size={18} />}>
             {issued.type === 'secret'
               ? 'Скопируйте ключ сейчас и сохраните в настройках вашего сервера (.env). Мы показываем его один раз и больше не сможем показать.'
               : 'Скопируйте ключ сейчас. Код вставки на этой вкладке уже обновлён, но после перезагрузки страницы полный ключ больше не покажется. Потеряете — придётся перевыпустить ключ и заменить код на сайтах.'}
@@ -234,7 +220,6 @@ function IssuedKeyModal({ issued, onClose }: { issued: ApiKeyIssued | null; onCl
   );
 }
 
-// ── Настройки виджета ──
 function WidgetSettingsCard({ productId }: { productId: number }) {
   const settings = useWidgetSettings(productId);
   const save = useUpdateWidgetSettings(productId);
@@ -273,7 +258,6 @@ function WidgetSettingsCard({ productId }: { productId: number }) {
   );
 }
 
-// ── Серверная интеграция ──
 function ServerApiCard() {
   const origin = window.location.origin;
   const curl = `curl -X POST ${origin}/api/v1/ratings \\

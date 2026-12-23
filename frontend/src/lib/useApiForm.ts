@@ -1,4 +1,3 @@
-// Маленький помощник для форм: значения + ошибки по полям из ответа VALIDATION_ERROR.
 import { useState } from 'react';
 import { ApiError } from '../api/client';
 
@@ -16,7 +15,6 @@ export function useApiForm<T extends Record<string, unknown>>(initial: T) {
     });
   };
 
-  /** Разложить ошибку сервера по полям. Возвращает true, если ошибка была про поля. */
   const applyServerError = (err: unknown): boolean => {
     if (err instanceof ApiError && err.details.length) {
       setErrors(err.fieldErrors());

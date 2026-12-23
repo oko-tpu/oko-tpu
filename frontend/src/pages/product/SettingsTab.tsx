@@ -1,6 +1,5 @@
-// Настройки продукта: основные поля, приостановка сбора, владельцы, архивация (только админ ЦЭУ).
 import { useState } from 'react';
-import { ActionIcon, Alert, Button, Card, Group, Stack, Table, Text, Textarea, TextInput, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Alert, Button, Card, Group, SimpleGrid, Stack, Table, Text, Textarea, TextInput, Title, Tooltip } from '@mantine/core';
 import { IconTrash } from '@tabler/icons-react';
 import { useNavigate } from 'react-router';
 import { ApiError } from '../../api/client';
@@ -12,14 +11,23 @@ import { useApiForm } from '../../lib/useApiForm';
 export function SettingsTab({ product }: { product: Product }) {
   const me = useCurrentUser();
   const archived = product.status === 'archived';
+
   return (
-    <Stack gap="lg" maw={760}>
-      {archived && <Alert color="gray" title="Продукт в архиве">Изменения недоступны. Данные и статистика сохранены.</Alert>}
-      {!archived && <MainForm product={product} />}
-      {!archived && <CollectionCard product={product} />}
-      <OwnersCard product={product} readOnly={archived} />
-      {me.data?.isAdmin && !archived && <ArchiveCard product={product} />}
-    </Stack>
+    <div className="settings-grid">
+      <div className="settings-main">
+        {!archived && <MainForm product={product} />}
+        <OwnersCard product={product} readOnly={archived} />
+      </div>
+      <aside className="settings-side">
+        {archived && (
+          <Alert color="gray" title="Продукт в архиве">
+            Изменения недоступны. Данные и статистика сохранены.
+          </Alert>
+        )}
+        {!archived && <CollectionCard product={product} />}
+        {me.data?.isAdmin && !archived && <ArchiveCard product={product} />}
+      </aside>
+    </div>
   );
 }
 
@@ -40,12 +48,16 @@ function MainForm({ product }: { product: Product }) {
 
   return (
     <Card>
-      <Title order={4} mb="sm">Основное</Title>
+      <Title order={3} mb="md">Основное</Title>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
         <Stack>
-          <TextInput label="Название" required maxLength={200} value={form.values.name} onChange={(e) => form.set('name', e.currentTarget.value)} error={form.errors.name} />
-          <TextInput label="URL продукта" required value={form.values.url} onChange={(e) => form.set('url', e.currentTarget.value)} error={form.errors.url} />
-          <Textarea label="Описание" autosize minRows={2} value={form.values.description} onChange={(e) => form.set('description', e.currentTarget.value)} />
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md" verticalSpacing="md">
+            <TextInput label="Название" required maxLength={200} value={form.values.name} onChange={(e) => form.set('name', e.currentTarget.value)} error={form.errors.name} />
+            <TextInput label="URL продукта" required value={form.values.url} onChange={(e) => form.set('url', e.currentTarget.value)} error={form.errors.url} />
+            <div className="span-all">
+              <Textarea label="Описание" autosize minRows={2} value={form.values.description} onChange={(e) => form.set('description', e.currentTarget.value)} />
+            </div>
+          </SimpleGrid>
           <Group justify="flex-end"><Button type="submit" disabled={!dirty} loading={update.isPending}>Сохранить</Button></Group>
         </Stack>
       </form>
@@ -58,16 +70,12 @@ function CollectionCard({ product }: { product: Product }) {
   const paused = product.status === 'paused';
   return (
     <Card>
-      <Group justify="space-between">
-        <div>
-          <Title order={4}>Сбор оценок</Title>
-          <Text size="sm" c="dimmed">{paused ? 'Приостановлен: виджет скрыт, API не принимает оценки. Данные сохранены.' : 'Идёт: виджет показывается, API принимает оценки.'}</Text>
-        </div>
-        <Button variant={paused ? 'filled' : 'default'} loading={update.isPending}
-          onClick={() => update.mutate({ status: paused ? 'active' : 'paused' }, { onSuccess: () => notifyOk(paused ? 'Сбор возобновлён' : 'Сбор приостановлен'), onError: (e) => notifyError(e) })}>
-          {paused ? 'Возобновить' : 'Приостановить'}
-        </Button>
-      </Group>
+      <Title order={3} mb="xs">Сбор оценок</Title>
+      <Text size="sm" c="dimmed">{paused ? 'Приостановлен: виджет скрыт, API не принимает оценки. Данные сохранены.' : 'Идёт: виджет показывается, API принимает оценки.'}</Text>
+      <Button mt="md" variant={paused ? 'filled' : 'default'} loading={update.isPending}
+        onClick={() => update.mutate({ status: paused ? 'active' : 'paused' }, { onSuccess: () => notifyOk(paused ? 'Сбор возобновлён' : 'Сбор приостановлен'), onError: (e) => notifyError(e) })}>
+        {paused ? 'Возобновить' : 'Приостановить'}
+      </Button>
     </Card>
   );
 }
@@ -93,7 +101,7 @@ function OwnersCard({ product, readOnly }: { product: Product; readOnly: boolean
 
   return (
     <Card>
-      <Title order={4} mb="sm">Владельцы</Title>
+      <Title order={3} mb="sm">Владельцы</Title>
       <Table>
         <Table.Tbody>
           {product.owners.map((o) => (
@@ -129,17 +137,13 @@ function ArchiveCard({ product }: { product: Product }) {
   const archive = useArchiveProduct(product.id);
   const navigate = useNavigate();
   return (
-    <Card style={{ borderColor: 'var(--mantine-color-red-3)' }}>
-      <Group justify="space-between">
-        <div>
-          <Title order={4}>Архивировать продукт</Title>
-          <Text size="sm" c="dimmed">Виджет и приём оценок отключатся, ключи будут отозваны. Данные останутся. Доступно только админу ЦЭУ.</Text>
-        </div>
-        <Button color="red" variant="light" loading={archive.isPending} onClick={() => {
-          if (!window.confirm(`Архивировать «${product.name}»?`)) return;
-          archive.mutate(undefined, { onSuccess: () => { notifyOk('Продукт в архиве'); navigate('/'); }, onError: (e) => notifyError(e) });
-        }}>Архивировать</Button>
-      </Group>
+    <Card style={{ borderColor: 'var(--mantine-color-red-2)' }}>
+      <Title order={3} mb="xs">Архивировать продукт</Title>
+      <Text size="sm" c="dimmed">Виджет и приём оценок отключатся, ключи будут отозваны. Данные останутся. Доступно только админу ЦЭУ.</Text>
+      <Button mt="md" color="red" variant="light" loading={archive.isPending} onClick={() => {
+        if (!window.confirm(`Архивировать «${product.name}»?`)) return;
+        archive.mutate(undefined, { onSuccess: () => { notifyOk('Продукт в архиве'); navigate('/'); }, onError: (e) => notifyError(e) });
+      }}>Архивировать</Button>
     </Card>
   );
 }
