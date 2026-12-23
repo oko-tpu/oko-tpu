@@ -68,6 +68,11 @@ oko:
     password: ${OKO_ADMIN_PASSWORD:}
   rater-hmac-secret: ${OKO_RATER_HMAC_SECRET:}
   dedup-window: 14d
+  attachments:
+    # Общий лимит байт на все скриншоты в rating_attachment; 0 — без лимита.
+    max-bytes: ${OKO_ATTACHMENTS_MAX_BYTES:536870912}
+    # Сколько хранить скриншоты; старые удаляет фоновая задача.
+    retention: ${OKO_ATTACHMENTS_RETENTION:180d}
   monitoring:
     stale-after: 5m
     # Shared only with the monitoring sender. Empty disables event ingestion with 503.

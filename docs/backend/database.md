@@ -271,7 +271,28 @@ CREATE INDEX rating_attachment_rating_idx ON rating_attachment (rating_id);
 
 Доп. вопросы хранятся JSON-строкой: их немного (до трёх), а читаются они только вместе с настройками и при приёме оценки. В `rating.answers` лежит снимок вопроса и ответа; так старые отзывы не меняют смысл после правки вопросов.
 
-Скриншоты клиент сжимает в браузере (JPEG, до 600 КБ каждый) и присылает base64 в JSON. Backend проверяет сигнатуру и размер, хранит байты в `rating_attachment`. Доступ к вложению проверяется по продукту и сессии панели.
+Скриншоты клиент сжимает в браузере (JPEG, до 600 КБ каждый) и присылает base64 в JSON. Backend проверяет, что это действительно изображение: читает размеры из заголовка до полного декодирования, отсекает сторону больше 4096 px и больше 16 млн пикселей, затем безопасно перекодирует файл в JPEG и хранит байты в `rating_attachment`. Доступ к вложению проверяется по продукту и сессии панели.
+
+## V4: версии настроек и очистка вложений
+
+```sql
+ALTER TABLE widget_settings ADD COLUMN version bigint NOT NULL DEFAULT 1;
+
+CREATE TABLE widget_settings_history (
+    product_id          bigint NOT NULL REFERENCES product(id),
+    version             bigint NOT NULL,
+    allow_screenshots   boolean NOT NULL,
+    follow_up_questions text NOT NULL,
+    created_at          timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (product_id, version)
+);
+
+CREATE INDEX rating_attachment_created_idx ON rating_attachment (created_at);
+```
+
+Перед сохранением настроек backend увеличивает `version` и кладёт снимок доп. вопросов и разрешения скриншотов в `widget_settings_history`. Форма помнит версию, с которой открылась; оценка с другой версией проверяется по старому снимку, поэтому новые обязательные вопросы не теряют уже заполненный отзыв.
+
+Старые скриншоты удаляет фоновая задача: `oko.attachments.retention` (по умолчанию 180 дней). Общий объём вложений ограничен `oko.attachments.max-bytes` (по умолчанию 512 МБ); при превышении приём оценки со скриншотами возвращает `VALIDATION_ERROR` с полем `screenshots`. Лимит на одну оценку — два скриншота по 600 КБ.
 
 ## Что вынесено в код, а не в БД
 

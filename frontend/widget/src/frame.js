@@ -116,7 +116,7 @@
   function choose(score) {
     var needsComment = score <= (config.commentThreshold || 3);
     if (needsComment || hasFollowUps() || config.allowScreenshots) renderDetails(score);
-    else submit(score, null, null, [], []);
+    else submit(score, null, null, [], [], null);
   }
 
   function readFile(file) {
@@ -211,26 +211,56 @@
       c.appendChild(fieldset);
     });
 
+    var error = el('p', { class: 'oko-error', role: 'alert' });
+    error.hidden = true;
+
     var files = [];
     if (config.allowScreenshots) {
       var fileFieldset = el('fieldset', { class: 'oko-fieldset' });
-      fileFieldset.appendChild(el('legend', { class: 'oko-label', for: 'oko-files' }, 'Скриншоты (до 2)'));
-      var fileInput = el('input', { type: 'file', id: 'oko-files', class: 'oko-file', accept: 'image/*', multiple: 'multiple' });
-      var filesInfo = el('div', { class: 'oko-files', 'aria-live': 'polite' });
-      fileInput.addEventListener('change', function () {
-        files = Array.prototype.slice.call(fileInput.files || []).slice(0, MAX_SCREENSHOTS);
-        filesInfo.textContent = files.length
-          ? 'Выбрано: ' + files.map(function (file) { return file.name; }).join(', ')
-          : '';
+      fileFieldset.appendChild(el('legend', { class: 'oko-label' }, 'Скриншоты (до 2)'));
+      var fileInput = el('input', { type: 'file', id: 'oko-files', class: 'oko-file-input', accept: 'image/*', multiple: 'multiple' });
+      var attach = el('button', { type: 'button', class: 'oko-btn' }, 'Прикрепить скриншот');
+      var fileList = el('div', { class: 'oko-file-list', 'aria-live': 'polite' });
+
+      var renderFiles = function () {
+        fileList.textContent = '';
+        files.forEach(function (file, index) {
+          var row = el('div', { class: 'oko-file-item' });
+          var thumb = el('img', { class: 'oko-file-thumb', alt: '' });
+          row.appendChild(thumb);
+          var reader = new FileReader();
+          reader.onload = function () { thumb.src = reader.result; };
+          reader.readAsDataURL(file);
+          row.appendChild(el('span', { class: 'oko-file-name' }, file.name));
+          var remove = el('button', { type: 'button', class: 'oko-file-remove', 'aria-label': 'Удалить ' + file.name }, '×');
+          remove.addEventListener('click', function () {
+            files.splice(index, 1);
+            renderFiles();
+          });
+          row.appendChild(remove);
+          fileList.appendChild(row);
+        });
         resize();
+      };
+
+      attach.addEventListener('click', function () { fileInput.click(); });
+      fileInput.addEventListener('change', function () {
+        error.hidden = true;
+        var picked = Array.prototype.slice.call(fileInput.files || []);
+        var available = MAX_SCREENSHOTS - files.length;
+        if (picked.length > available) {
+          error.textContent = 'Можно прикрепить не больше двух скриншотов.';
+          error.hidden = false;
+        }
+        files = files.concat(picked.slice(0, Math.max(0, available)));
+        fileInput.value = '';
+        renderFiles();
       });
+      fileFieldset.appendChild(attach);
       fileFieldset.appendChild(fileInput);
-      fileFieldset.appendChild(filesInfo);
+      fileFieldset.appendChild(fileList);
       c.appendChild(fileFieldset);
     }
-
-    var error = el('p', { class: 'oko-error', role: 'alert' });
-    error.hidden = true;
     c.appendChild(error);
 
     var actions = el('div', { class: 'oko-actions' });
@@ -239,7 +269,7 @@
     var skip = null;
     if (!hasRequired) {
       skip = el('button', { type: 'button', class: 'oko-btn' }, 'Пропустить');
-      skip.addEventListener('click', function () { submit(score, null, [skip, send], [], []); });
+      skip.addEventListener('click', function () { submit(score, null, [skip, send], [], [], error); });
     }
     send.addEventListener('click', function () {
       var answers = [];
@@ -266,13 +296,14 @@
       }
       var comment = area ? area.value.trim() || null : null;
       var buttons = skip ? [skip, send] : [send];
+      error.hidden = true;
       if (!files.length) {
-        submit(score, comment, buttons, answers, []);
+        submit(score, comment, buttons, answers, [], error);
         return;
       }
       buttons.forEach(function (b) { b.disabled = true; });
       Promise.all(files.map(compressShot)).then(function (shots) {
-        submit(score, comment, buttons, answers, shots);
+        submit(score, comment, buttons, answers, shots, error);
       }).catch(function () {
         buttons.forEach(function (b) { b.disabled = false; });
         error.textContent = 'Не удалось подготовить скриншот. Попробуйте другое изображение.';
@@ -280,7 +311,7 @@
         resize();
       });
     });
-    actions.appendChild(skip || el('span'));
+    if (skip) actions.appendChild(skip);
     actions.appendChild(send);
     c.appendChild(actions);
     resize();
@@ -294,7 +325,17 @@
     setTimeout(close, 2500);
   }
 
-  function submit(score, comment, lock, answers, screenshots) {
+  function submit(score, comment, lock, answers, screenshots, errorElement) {
+    function fail(message) {
+      if (errorElement) {
+        errorElement.textContent = message;
+        errorElement.hidden = false;
+        (lock || []).forEach(function (b) { b.disabled = false; });
+        resize();
+      } else {
+        hide();
+      }
+    }
     (lock || []).forEach(function (b) { b.disabled = true; });
     request('/ratings', {
       method: 'POST',
@@ -308,14 +349,26 @@
         version: init.version,
         answers: answers || [],
         screenshots: screenshots || [],
+        settingsVersion: config.settingsVersion,
       }),
     }, screenshots && screenshots.length ? 10000 : TIMEOUT)
       .then(function (r) {
         // 409 — уже оценивал за 14 дней: для пользователя это тоже «спасибо».
-        if (r.status === 201 || r.status === 409) renderThanks();
-        else hide();
+        if (r.status === 201 || r.status === 409) {
+          renderThanks();
+          return;
+        }
+        return r.json().catch(function () { return null; }).then(function (body) {
+          var message = body && body.message ? body.message : 'Не удалось отправить оценку.';
+          if (body && body.details && body.details.length) {
+            message = body.details.map(function (detail) { return detail.message; }).join(' ');
+          }
+          fail(message);
+        });
       })
-      .catch(hide);
+      .catch(function () {
+        fail('Нет связи с сервером. Проверьте подключение и попробуйте ещё раз.');
+      });
   }
 
   // Esc закрывает, Tab не выходит за карточку.

@@ -28,5 +28,6 @@ public record WidgetRatingRequest(
         @Size(max = 3, message = "не больше 3 ответов") @Valid
         List<WidgetAnswer> answers,
         @Size(max = 2, message = "не больше 2 скриншотов") @Valid
-        List<WidgetScreenshot> screenshots) {
+        List<WidgetScreenshot> screenshots,
+        Long settingsVersion) {
 }

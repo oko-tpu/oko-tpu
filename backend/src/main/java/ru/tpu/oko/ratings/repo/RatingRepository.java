@@ -97,6 +97,30 @@ public class RatingRepository {
         }
     }
 
+    /**
+     * Общий advisory-lock для операций с хранилищем вложений: проверка квоты и вставка идут
+     * под одним замком, чтобы параллельные оценки не вышли за лимит.
+     */
+    public void lockAttachmentStorage() {
+        jdbc.sql("select pg_advisory_xact_lock(:left, :right)")
+                .param("left", 0x4F4B4F)
+                .param("right", 0x415454)
+                .query(rs -> {
+                });
+    }
+
+    public long totalAttachmentBytes() {
+        return jdbc.sql("select coalesce(sum(octet_length(data)), 0)::bigint from rating_attachment")
+                .query(Long.class)
+                .single();
+    }
+
+    public int deleteAttachmentsOlderThan(Instant cutoff) {
+        return jdbc.sql("delete from rating_attachment where created_at < :cutoff")
+                .param("cutoff", Timestamp.from(cutoff))
+                .update();
+    }
+
     public void addToDaily(long productId, long serviceId, LocalDate day, int score) {
         jdbc.sql("""
                         insert into rating_daily (product_id, service_id, day, cnt, sum_score, c1, c2, c3, c4, c5)

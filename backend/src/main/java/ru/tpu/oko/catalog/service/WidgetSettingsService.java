@@ -6,6 +6,7 @@ import ru.tpu.oko.catalog.api.dto.WidgetQuestion;
 import ru.tpu.oko.catalog.api.dto.WidgetSettingsDto;
 import ru.tpu.oko.catalog.api.dto.WidgetSettingsInput;
 import ru.tpu.oko.catalog.repo.WidgetSettings;
+import ru.tpu.oko.catalog.repo.WidgetSettingsHistoryRepository;
 import ru.tpu.oko.catalog.repo.WidgetSettingsRepository;
 
 import java.time.Clock;
@@ -17,13 +18,15 @@ import java.util.Locale;
 public class WidgetSettingsService {
 
     private final WidgetSettingsRepository settings;
+    private final WidgetSettingsHistoryRepository history;
     private final ProductAccess access;
     private final WidgetQuestionCodec questions;
     private final Clock clock;
 
-    public WidgetSettingsService(WidgetSettingsRepository settings, ProductAccess access,
-                                 WidgetQuestionCodec questions, Clock clock) {
+    public WidgetSettingsService(WidgetSettingsRepository settings, WidgetSettingsHistoryRepository history,
+                                 ProductAccess access, WidgetQuestionCodec questions, Clock clock) {
         this.settings = settings;
+        this.history = history;
         this.access = access;
         this.questions = questions;
         this.clock = clock;
@@ -37,21 +40,28 @@ public class WidgetSettingsService {
         return WidgetSettingsDto.of(s, questions.parse(s.getFollowUpQuestions()));
     }
 
-    /** Полная замена. До виджета доходит при следующей загрузке страницы. */
+    /** Полная замена. Старая версия остаётся в истории для уже открытых форм. */
     @Transactional
     public WidgetSettingsDto update(long productId, WidgetSettingsInput input) {
         access.requireVisible(productId);
         List<WidgetQuestion> normalizedQuestions = questions.normalize(input.followUpQuestions());
-        WidgetSettings s = load(productId);
+        WidgetSettings s = loadForUpdate(productId);
         s.update(input.question().trim(), input.askIntervalDays(), input.commentThreshold(), input.position(),
                 input.widgetEnabled(), input.accentColor().toLowerCase(Locale.ROOT), input.allowScreenshots(),
                 questions.encode(normalizedQuestions), Instant.now(clock));
         WidgetSettings saved = settings.saveAndFlush(s);
+        history.save(productId, saved.getVersion(), saved.isAllowScreenshots(), saved.getFollowUpQuestions(),
+                saved.getUpdatedAt());
         return WidgetSettingsDto.of(saved, normalizedQuestions);
     }
 
-    private WidgetSettings load(long productId) {
-        return settings.findById(productId)
-                .orElseGet(() -> settings.save(WidgetSettings.defaults(productId, Instant.now(clock))));
+    private WidgetSettings loadForUpdate(long productId) {
+        return settings.findForUpdate(productId).orElseGet(() -> {
+            WidgetSettings defaults = WidgetSettings.defaults(productId, Instant.now(clock));
+            WidgetSettings saved = settings.saveAndFlush(defaults);
+            history.save(productId, saved.getVersion(), saved.isAllowScreenshots(), saved.getFollowUpQuestions(),
+                    saved.getUpdatedAt());
+            return saved;
+        });
     }
 }

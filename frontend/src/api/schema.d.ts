@@ -941,6 +941,11 @@ export interface components {
         WidgetSettings: components["schemas"]["WidgetSettingsInput"] & {
             /** Format: date-time */
             updatedAt: string;
+            /**
+             * Format: int64
+             * @description Версия настроек; увеличивается при каждом сохранении
+             */
+            settingsVersion: number;
         };
         WidgetConfig: {
             enabled: boolean;
@@ -951,6 +956,11 @@ export interface components {
             accentColor?: string;
             allowScreenshots?: boolean;
             followUpQuestions?: components["schemas"]["WidgetQuestion"][];
+            /**
+             * Format: int64
+             * @description Версия настроек, на которой построена форма
+             */
+            settingsVersion?: number;
         };
         WidgetRatingRequest: {
             score: number;
@@ -970,6 +980,11 @@ export interface components {
             version?: string | null;
             answers?: components["schemas"]["WidgetAnswer"][];
             screenshots?: components["schemas"]["WidgetScreenshot"][];
+            /**
+             * Format: int64
+             * @description Версия настроек, которую показал пользователю iframe. По ней сервер выбирает снимок доп. вопросов и разрешение скриншотов.
+             */
+            settingsVersion?: number;
         };
         WidgetAnswer: {
             questionId: string;
@@ -979,7 +994,7 @@ export interface components {
             name?: string;
             /** @enum {string} */
             contentType: "image/jpeg" | "image/png";
-            /** @description Base64 без data-URL префикса; декодированный размер до 600 КБ */
+            /** @description Base64 без data-URL префикса; декодированный размер до 600 КБ. Сервер проверяет и перекодирует изображение в JPEG. */
             data: string;
         };
         ServerRatingRequest: {
@@ -2443,7 +2458,7 @@ export interface operations {
                 serviceId?: components["parameters"]["ServiceFilter"];
                 minScore?: number;
                 maxScore?: number;
-                /** @description Только оценки с текстом */
+                /** @description Только оценки с текстом комментария или ответами на дополнительные вопросы */
                 hasComment?: boolean;
                 /** @description Только оценки этой версии продукта */
                 version?: string;

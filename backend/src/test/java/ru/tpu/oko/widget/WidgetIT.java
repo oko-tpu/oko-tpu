@@ -83,7 +83,8 @@ class WidgetIT extends IntegrationTest {
                 .andExpect(jsonPath("$.position").value("bottom-right"))
                 .andExpect(jsonPath("$.accentColor").value("#177b2d"))
                 .andExpect(jsonPath("$.allowScreenshots").value(false))
-                .andExpect(jsonPath("$.followUpQuestions").isEmpty());
+                .andExpect(jsonPath("$.followUpQuestions").isEmpty())
+                .andExpect(jsonPath("$.settingsVersion").value(1));
     }
 
     @Test
@@ -113,7 +114,8 @@ class WidgetIT extends IntegrationTest {
                 .andExpect(jsonPath("$.accentColor").value("#123456"))
                 .andExpect(jsonPath("$.allowScreenshots").value(true))
                 .andExpect(jsonPath("$.followUpQuestions[0].prompt").value("Где вам неудобно?"))
-                .andExpect(jsonPath("$.followUpQuestions[1].type").value("text"));
+                .andExpect(jsonPath("$.followUpQuestions[1].type").value("text"))
+                .andExpect(jsonPath("$.settingsVersion").value(2));
     }
 
     @Test

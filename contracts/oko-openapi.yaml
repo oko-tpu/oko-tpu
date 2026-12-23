@@ -1181,7 +1181,7 @@ paths:
             maximum: 5
         - name: hasComment
           in: query
-          description: Только оценки с текстом
+          description: Только оценки с текстом комментария или ответами на дополнительные вопросы
           schema:
             type: boolean
             default: false
@@ -1943,11 +1943,15 @@ components:
       allOf:
         - $ref: '#/components/schemas/WidgetSettingsInput'
         - type: object
-          required: [updatedAt]
+          required: [updatedAt, settingsVersion]
           properties:
             updatedAt:
               type: string
               format: date-time
+            settingsVersion:
+              type: integer
+              format: int64
+              description: Версия настроек; увеличивается при каждом сохранении
 
     WidgetConfig:
       type: object
@@ -1971,6 +1975,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/WidgetQuestion'
+        settingsVersion:
+          type: integer
+          format: int64
+          description: Версия настроек, на которой построена форма
 
     # ── Приём оценок ──
     WidgetRatingRequest:
@@ -2016,6 +2024,10 @@ components:
           maxItems: 2
           items:
             $ref: '#/components/schemas/WidgetScreenshot'
+        settingsVersion:
+          type: integer
+          format: int64
+          description: Версия настроек, которую показал пользователю iframe. По ней сервер выбирает снимок доп. вопросов и разрешение скриншотов.
 
     WidgetAnswer:
       type: object
@@ -2040,7 +2052,7 @@ components:
           enum: [image/jpeg, image/png]
         data:
           type: string
-          description: Base64 без data-URL префикса; декодированный размер до 600 КБ
+          description: Base64 без data-URL префикса; декодированный размер до 600 КБ. Сервер проверяет и перекодирует изображение в JPEG.
           maxLength: 900000
 
     ServerRatingRequest:

@@ -64,7 +64,7 @@ public abstract class IntegrationTest {
     void cleanDatabase() {
         jdbc.execute("""
                 truncate table monitoring_event, audit_log, service_status_log, service_status, release_mark, rating_attachment, rating_daily, rating,
-                    widget_settings, allowed_origin, api_key, service, product_owner, product, app_user
+                    widget_settings_history, widget_settings, allowed_origin, api_key, service, product_owner, product, app_user
                 restart identity cascade
                 """);
         clock.reset();

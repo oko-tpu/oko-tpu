@@ -10,7 +10,8 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record WidgetConfigDto(boolean enabled, String question, Integer askIntervalDays, Integer commentThreshold,
                               WidgetPosition position, String accentColor, Boolean allowScreenshots,
-                              List<WidgetQuestion> followUpQuestions) {
+                              List<WidgetQuestion> followUpQuestions, Long settingsVersion) {
 
-    public static final WidgetConfigDto DISABLED = new WidgetConfigDto(false, null, null, null, null, null, null, null);
+    public static final WidgetConfigDto DISABLED =
+            new WidgetConfigDto(false, null, null, null, null, null, null, null, null);
 }

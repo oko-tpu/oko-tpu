@@ -6,6 +6,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import ru.tpu.oko.support.IntegrationTest;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -36,7 +39,6 @@ import static ru.tpu.oko.support.Contract.matchesContract;
 class RatingIntakeIT extends IntegrationTest {
 
     private static final String SITE = "https://lk.tpu.ru";
-    private static final String PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2nGQAAAAASUVORK5CYII=";
 
     private long productId;
     private long serviceId;
@@ -103,7 +105,7 @@ class RatingIntakeIT extends IntegrationTest {
                 "comment", "Неудобно на телефоне",
                 "answers", List.of(Map.of("questionId", "q1", "value", "phone")),
                 "screenshots", List.of(Map.of(
-                        "name", "screen.png", "contentType", "image/png", "data", PNG_BASE64))))
+                        "name", "screen.png", "contentType", "image/png", "data", pngBase64()))))
                 .andExpect(status().isCreated());
 
         long ratingId = jdbc.queryForObject("select id from rating", Long.class);
@@ -117,19 +119,47 @@ class RatingIntakeIT extends IntegrationTest {
                 .andExpect(jsonPath("$.items[0].answers[0].questionId").value("q1"))
                 .andExpect(jsonPath("$.items[0].answers[0].question").value("Где вам неудобно?"))
                 .andExpect(jsonPath("$.items[0].answers[0].answer").value("phone"))
-                .andExpect(jsonPath("$.items[0].attachments[0].contentType").value("image/png"))
+                .andExpect(jsonPath("$.items[0].attachments[0].contentType").value("image/jpeg"))
                 .andExpect(jsonPath("$.items[0].attachments[0].url")
                         .value("/api/v1/products/" + productId + "/ratings/" + ratingId + "/attachments/" + attachmentId));
+
+        byte[] stored = jdbc.queryForObject("select data from rating_attachment", byte[].class);
+        assertThat(stored).hasSizeGreaterThan(0);
+        assertThat(stored[0] & 0xFF).isEqualTo(0xFF);
+        assertThat(stored[1] & 0xFF).isEqualTo(0xD8);
+        assertThat(stored[2] & 0xFF).isEqualTo(0xFF);
 
         mvc.perform(get(API + "/products/" + productId + "/ratings/" + ratingId + "/attachments/" + attachmentId)
                         .with(as(OWNER)))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Content-Type", "image/png"))
+                .andExpect(header().string("Content-Type", "image/jpeg"))
                 .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(content().bytes(Base64.getDecoder().decode(PNG_BASE64)));
+                .andExpect(content().contentType(MediaType.IMAGE_JPEG));
         mvc.perform(get(API + "/products/" + productId + "/ratings/" + ratingId + "/attachments/" + attachmentId)
                         .with(as(STRANGER)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void widgetRatingRejectsFakeScreenshot() throws Exception {
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, Map.of(
+                "question", "Как вам кабинет?",
+                "askIntervalDays", 14,
+                "commentThreshold", 3,
+                "position", "bottom-right",
+                "widgetEnabled", true,
+                "allowScreenshots", true)))
+                .andExpect(status().isOk());
+
+        String fakeJpeg = Base64.getEncoder().encodeToString(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF});
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2,
+                "raterId", "browser-uuid-0003",
+                "screenshots", List.of(Map.of(
+                        "name", "fake.jpg", "contentType", "image/jpeg", "data", fakeJpeg))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field == 'screenshots[0].data')]").exists());
+        assertThat(jdbc.queryForObject("select count(*) from rating", Long.class)).isZero();
     }
 
     @Test
@@ -152,10 +182,118 @@ class RatingIntakeIT extends IntegrationTest {
                 "raterId", "browser-uuid-0002",
                 "answers", List.of(Map.of("questionId", "q1", "value", "phone")),
                 "screenshots", List.of(Map.of(
-                        "name", "screen.png", "contentType", "image/png", "data", PNG_BASE64))))
+                        "name", "screen.png", "contentType", "image/png", "data", pngBase64()))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.details[?(@.field == 'screenshots')]").exists());
         assertThat(jdbc.queryForObject("select count(*) from rating", Long.class)).isZero();
+    }
+
+    @Test
+    void firstRequiredQuestionAddedWhileFormOpenDoesNotBlockOldForm() throws Exception {
+        long initialVersion = jdbc.queryForObject("select version from widget_settings where product_id = ?",
+                Long.class, productId);
+        assertThat(initialVersion).isEqualTo(1);
+
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, Map.of(
+                "question", "Как вам?",
+                "askIntervalDays", 14,
+                "commentThreshold", 3,
+                "position", "bottom-right",
+                "widgetEnabled", true,
+                "followUpQuestions", List.of(Map.of(
+                        "id", "q1", "prompt", "Новый обязательный вопрос", "type", "text", "required", true)))))
+                .andExpect(status().isOk());
+
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2,
+                "raterId", "browser-uuid-0012",
+                "settingsVersion", initialVersion))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void widgetFormUsesQuestionSnapshotOfItsSettingsVersion() throws Exception {
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, Map.of(
+                "question", "Как вам?",
+                "askIntervalDays", 14,
+                "commentThreshold", 3,
+                "position", "bottom-right",
+                "widgetEnabled", true,
+                "followUpQuestions", List.of(Map.of(
+                        "id", "q1", "prompt", "Первый вопрос", "type", "text", "required", true)))))
+                .andExpect(status().isOk());
+        long firstVersion = jdbc.queryForObject("select version from widget_settings where product_id = ?",
+                Long.class, productId);
+
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, Map.of(
+                "question", "Как вам?",
+                "askIntervalDays", 14,
+                "commentThreshold", 3,
+                "position", "bottom-right",
+                "widgetEnabled", true,
+                "followUpQuestions", List.of(Map.of(
+                        "id", "q2", "prompt", "Второй вопрос", "type", "text", "required", true)))))
+                .andExpect(status().isOk());
+        long secondVersion = jdbc.queryForObject("select version from widget_settings where product_id = ?",
+                Long.class, productId);
+        assertThat(secondVersion).isGreaterThan(firstVersion);
+
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2,
+                "raterId", "browser-uuid-0010",
+                "settingsVersion", firstVersion,
+                "answers", List.of(Map.of("questionId", "q1", "value", "Старый ответ"))))
+                .andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("select answers::text from rating", String.class))
+                .contains("Первый вопрос", "Старый ответ");
+
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2,
+                "raterId", "browser-uuid-0011",
+                "settingsVersion", secondVersion))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field == 'answers')]").exists());
+    }
+
+    @Test
+    void olderFormKeepsScreenshotsAllowedEvenIfOwnerDisabledThem() throws Exception {
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, Map.of(
+                "question", "Как вам?",
+                "askIntervalDays", 14,
+                "commentThreshold", 3,
+                "position", "bottom-right",
+                "widgetEnabled", true,
+                "allowScreenshots", true)))
+                .andExpect(status().isOk());
+        long allowedVersion = jdbc.queryForObject("select version from widget_settings where product_id = ?",
+                Long.class, productId);
+
+        perform(panel(put(API + "/products/{id}/widget-settings", productId), OWNER, Map.of(
+                "question", "Как вам?",
+                "askIntervalDays", 14,
+                "commentThreshold", 3,
+                "position", "bottom-right",
+                "widgetEnabled", true,
+                "allowScreenshots", false)))
+                .andExpect(status().isOk());
+        long disabledVersion = jdbc.queryForObject("select version from widget_settings where product_id = ?",
+                Long.class, productId);
+
+        Map<String, Object> screenshot = Map.of(
+                "name", "screen.png", "contentType", "image/png", "data", pngBase64());
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2,
+                "raterId", "old-form",
+                "settingsVersion", allowedVersion,
+                "screenshots", List.of(screenshot)))
+                .andExpect(status().isCreated());
+        widget(publicKey, OKO_ORIGIN, Map.of(
+                "score", 2,
+                "raterId", "current-form",
+                "settingsVersion", disabledVersion,
+                "screenshots", List.of(screenshot)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.details[?(@.field == 'screenshots')]").exists());
     }
 
     @Test
@@ -405,6 +543,13 @@ class RatingIntakeIT extends IntegrationTest {
             request.header("Origin", origin);
         }
         return mvc.perform(request).andExpect(matchesContract());
+    }
+
+    private static String pngBase64() throws Exception {
+        BufferedImage image = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", output);
+        return Base64.getEncoder().encodeToString(output.toByteArray());
     }
 
     private Map<String, Object> daily(long service) {

@@ -8,6 +8,7 @@ import ru.tpu.oko.catalog.repo.KeyType;
 import ru.tpu.oko.catalog.repo.ProductStatus;
 import ru.tpu.oko.catalog.repo.ResolvedKey;
 import ru.tpu.oko.catalog.repo.WidgetSettings;
+import ru.tpu.oko.catalog.repo.WidgetSettingsHistoryRepository;
 import ru.tpu.oko.catalog.service.OriginFormat;
 import ru.tpu.oko.catalog.service.PublicKeyService;
 import ru.tpu.oko.catalog.service.WidgetQuestionCodec;
@@ -47,12 +48,15 @@ public class RatingIntakeService {
     private final RaterHasher raterHasher;
     private final RatingWriter writer;
     private final WidgetQuestionCodec questionCodec;
+    private final ScreenshotProcessor screenshotProcessor;
+    private final WidgetSettingsHistoryRepository settingsHistory;
     private final Clock clock;
     private final OkoProperties.RateLimits limits;
     private final String ownOrigin;
 
     public RatingIntakeService(PublicKeyService keys, RateLimiter rateLimiter, Validator validator,
                                RaterHasher raterHasher, RatingWriter writer, WidgetQuestionCodec questionCodec,
+                               ScreenshotProcessor screenshotProcessor, WidgetSettingsHistoryRepository settingsHistory,
                                Clock clock, OkoProperties properties) {
         this.keys = keys;
         this.rateLimiter = rateLimiter;
@@ -60,6 +64,8 @@ public class RatingIntakeService {
         this.raterHasher = raterHasher;
         this.writer = writer;
         this.questionCodec = questionCodec;
+        this.screenshotProcessor = screenshotProcessor;
+        this.settingsHistory = settingsHistory;
         this.clock = clock;
         this.limits = properties.rateLimit();
         this.ownOrigin = OriginFormat.normalize(properties.publicOrigin()).orElse(properties.publicOrigin());
@@ -72,11 +78,9 @@ public class RatingIntakeService {
         rateLimiter.check("rating:ip:" + clientIp, limits.ratingPerIp());
         validate(request);
         requireService(request.serviceId(), key.productId());
-        WidgetSettings settings = keys.widgetSettings(key.productId()).orElse(null);
-        List<WidgetQuestion> questions = settings == null ? List.of() : questionCodec.parse(settings.getFollowUpQuestions());
-        List<RatingAnswer> answers = requireAnswers(request.answers(), questions);
-        List<NewAttachment> attachments = validateScreenshots(request.screenshots(),
-                settings != null && settings.isAllowScreenshots());
+        RatingSettings settings = resolveSettings(key.productId(), request.settingsVersion());
+        List<RatingAnswer> answers = requireAnswers(request.answers(), settings.questions());
+        List<NewAttachment> attachments = validateScreenshots(request.screenshots(), settings.allowScreenshots());
         return writer.write(new NewRating(key.productId(), request.serviceId(), request.score(),
                 blankToNull(request.comment()), raterHasher.hash(request.raterId()), RaterRole.UNKNOWN.code(),
                 blankToNull(request.pagePath()), blankToNull(request.version()), "widget", answers, attachments,
@@ -94,6 +98,26 @@ public class RatingIntakeService {
                 blankToNull(request.comment()), raterHasher.hash(request.raterId()), role.code(),
                 blankToNull(request.pagePath()), blankToNull(request.version()), "api", List.of(), List.of(),
                 Instant.now(clock)));
+    }
+
+    /**
+     * Для формы, открытой до изменения настроек, берём снимок именно той версии: иначе новые
+     * обязательные вопросы не дадут сохранить уже заполненный отзыв.
+     */
+    private RatingSettings resolveSettings(long productId, Long requestedVersion) {
+        WidgetSettings current = keys.widgetSettings(productId).orElse(null);
+        if (current == null) {
+            return new RatingSettings(List.of(), false);
+        }
+        if (requestedVersion == null || requestedVersion.longValue() == current.getVersion()) {
+            return new RatingSettings(questionCodec.parse(current.getFollowUpQuestions()),
+                    current.isAllowScreenshots());
+        }
+        return settingsHistory.find(productId, requestedVersion)
+                .map(snapshot -> new RatingSettings(questionCodec.parse(snapshot.followUpQuestions()),
+                        snapshot.allowScreenshots()))
+                .orElseGet(() -> new RatingSettings(questionCodec.parse(current.getFollowUpQuestions()),
+                        current.isAllowScreenshots()));
     }
 
     private ResolvedKey requireKey(String apiKey, KeyType expected) {
@@ -189,31 +213,10 @@ public class RatingIntakeService {
             if (data.length == 0 || data.length > MAX_SCREENSHOT_BYTES) {
                 throw ApiException.validation("screenshots[" + i + "].data", "размер должен быть до 600 КБ");
             }
-            if (!matchesSignature(screenshot.contentType(), data)) {
-                throw ApiException.validation("screenshots[" + i + "].data", "содержимое не похоже на изображение");
-            }
-            result.add(new NewAttachment(screenshot.contentType(), data));
+            result.add(screenshotProcessor.process(screenshot.contentType(), data,
+                    "screenshots[" + i + "].data"));
         }
         return result;
-    }
-
-    private static boolean matchesSignature(String contentType, byte[] data) {
-        if ("image/jpeg".equals(contentType)) {
-            return data.length >= 3 && (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xD8 && (data[2] & 0xFF) == 0xFF;
-        }
-        if ("image/png".equals(contentType)) {
-            if (data.length < 8) {
-                return false;
-            }
-            int[] signature = {0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
-            for (int i = 0; i < signature.length; i++) {
-                if ((data[i] & 0xFF) != signature[i]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        return false;
     }
 
     private <T> void validate(T request) {
@@ -229,5 +232,8 @@ public class RatingIntakeService {
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
+    }
+
+    private record RatingSettings(List<WidgetQuestion> questions, boolean allowScreenshots) {
     }
 }

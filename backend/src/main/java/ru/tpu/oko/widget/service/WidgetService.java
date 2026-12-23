@@ -87,7 +87,7 @@ public class WidgetService {
                 .filter(s -> s.isWidgetEnabled())
                 .map(s -> new WidgetConfigDto(true, s.getQuestion(), s.getAskIntervalDays(), s.getCommentThreshold(),
                         s.getPosition(), s.getAccentColor(), s.isAllowScreenshots(),
-                        questions.parse(s.getFollowUpQuestions())))
+                        questions.parse(s.getFollowUpQuestions()), s.getVersion()))
                 .orElse(WidgetConfigDto.DISABLED);
     }
 

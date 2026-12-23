@@ -28,6 +28,19 @@ const sessions = new Map(); // token -> userId
 let mode = { widget: 'ok' };
 let attachmentSeq = 0;
 const MAX_SCREENSHOT_BYTES = 600 * 1024;
+const MAX_IMAGE_SIDE = 4096;
+const MAX_IMAGE_PIXELS = 16_000_000;
+
+function settingsSnapshot(settings) {
+  return {
+    allowScreenshots: !!settings.allowScreenshots,
+    followUpQuestions: settings.followUpQuestions ?? [],
+  };
+}
+const settingsHistory = new Map();
+for (const [id, settings] of Object.entries(db.widgetSettings)) {
+  settingsHistory.set(Number(id), new Map([[settings.version ?? 1, settingsSnapshot(settings)]]));
+}
 
 // ───────────── утилиты ─────────────
 const nextId = (arr) => arr.reduce((m, x) => Math.max(m, x.id), 0) + 1;
@@ -272,9 +285,8 @@ function normalizeQuestions(input) {
   return { questions, details: d };
 }
 
-function readWidgetAnswers(body, productId) {
-  const settings = db.widgetSettings[productId] ?? {};
-  const questions = Array.isArray(settings.followUpQuestions) ? settings.followUpQuestions : [];
+function readWidgetAnswers(body, settings) {
+  const questions = Array.isArray(settings?.followUpQuestions) ? settings.followUpQuestions : [];
   const byId = new Map(questions.map((q) => [q.id, q]));
   const d = [];
   const submitted = body.answers == null ? [] : body.answers;
@@ -325,6 +337,43 @@ function matchesScreenshotSignature(type, data) {
   return false;
 }
 
+function imageDimensions(data, contentType) {
+  if (contentType === 'image/png') {
+    if (data.length < 24) return null;
+    const signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    if (!signature.every((b, i) => data[i] === b)) return null;
+    if (data.toString('ascii', 12, 16) !== 'IHDR') return null;
+    if (data.toString('ascii', data.length - 8, data.length - 4) !== 'IEND') return null;
+    return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+  }
+  if (contentType === 'image/jpeg') {
+    if (data.length < 4 || data[0] !== 0xFF || data[1] !== 0xD8) return null;
+    let offset = 2;
+    while (offset < data.length) {
+      if (data[offset] !== 0xFF) return null;
+      while (offset < data.length && data[offset] === 0xFF) offset++;
+      if (offset >= data.length) return null;
+      const marker = data[offset++];
+      if (marker === 0xD9) break;
+      if (marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) continue;
+      if (offset + 2 > data.length) return null;
+      const length = data.readUInt16BE(offset);
+      if (length < 2 || offset + length > data.length) return null;
+      if ([0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF].includes(marker)) {
+        if (length < 7) return null;
+        const height = data.readUInt16BE(offset + 3);
+        const width = data.readUInt16BE(offset + 5);
+        if (data.length < 2 || data[data.length - 2] !== 0xFF || data[data.length - 1] !== 0xD9) return null;
+        return { width, height };
+      }
+      if (marker === 0xDA) return null;
+      offset += length;
+    }
+    return null;
+  }
+  return null;
+}
+
 function readWidgetScreenshots(screenshots, settings) {
   if (screenshots == null) return [];
   if (!Array.isArray(screenshots)) throw validation([{ field: 'screenshots', message: 'массив' }]);
@@ -364,6 +413,16 @@ function readWidgetScreenshots(screenshots, settings) {
       d.push({ field: `${field}.data`, message: 'содержимое не похоже на изображение' });
       return;
     }
+    const dimensions = imageDimensions(data, s.contentType);
+    if (!dimensions) {
+      d.push({ field: `${field}.data`, message: 'не удалось прочитать изображение' });
+      return;
+    }
+    if (dimensions.width <= 0 || dimensions.height <= 0 || dimensions.width > MAX_IMAGE_SIDE
+      || dimensions.height > MAX_IMAGE_SIDE || dimensions.width * dimensions.height > MAX_IMAGE_PIXELS) {
+      d.push({ field: `${field}.data`, message: 'недопустимый размер изображения' });
+      return;
+    }
     out.push({ contentType: s.contentType, data: s.data });
   });
   if (d.length) throw validation(d);
@@ -375,8 +434,11 @@ function acceptRating(product, body, source) {
   if (body.serviceId != null && !db.services.some((s) => s.id === body.serviceId && s.productId === product.id && s.status === 'active')) {
     throw validation([{ field: 'serviceId', message: 'сервис не принадлежит продукту' }]);
   }
-  const settings = db.widgetSettings[product.id] ?? {};
-  const answers = source === 'widget' ? readWidgetAnswers(body, product.id) : [];
+  const currentSettings = db.widgetSettings[product.id] ?? {};
+  const requestedVersion = Number.isInteger(body.settingsVersion) ? body.settingsVersion : currentSettings.version;
+  const history = settingsHistory.get(product.id);
+  const settings = (requestedVersion != null && history?.get(requestedVersion)) || currentSettings;
+  const answers = source === 'widget' ? readWidgetAnswers(body, settings) : [];
   const screenshots = source === 'widget' ? readWidgetScreenshots(body.screenshots, settings) : [];
   const since = Date.now() - DUPLICATE_WINDOW_DAYS * 86400000;
   if (db.ratings.some((r) => r.productId === product.id && r.raterId === body.raterId && Date.parse(r.createdAt) > since)) {
@@ -501,7 +563,13 @@ route('POST', '/products', async (req, res, { user }) => {
   };
   db.products.push(p);
   db.origins[p.id] = [];
-  db.widgetSettings[p.id] = { question: 'Как вам сервис?', askIntervalDays: 14, commentThreshold: 3, position: 'bottom-right', widgetEnabled: true, updatedAt: nowIso() };
+  const settings = {
+    question: 'Как вам сервис?', askIntervalDays: 14, commentThreshold: 3, position: 'bottom-right',
+    widgetEnabled: true, accentColor: '#177b2d', allowScreenshots: false, followUpQuestions: [],
+    version: 1, updatedAt: nowIso(),
+  };
+  db.widgetSettings[p.id] = settings;
+  settingsHistory.set(p.id, new Map([[1, settingsSnapshot(settings)]]));
   send(res, 201, productView(p));
 });
 
@@ -668,11 +736,16 @@ route('PUT', '/products/{productId}/widget-settings', async (req, res, { user, p
   const normalized = normalizeQuestions(b.followUpQuestions);
   d.push(...normalized.details);
   if (d.length) throw validation(d);
+  const current = db.widgetSettings[params.productId];
+  const version = (current?.version ?? 0) + 1;
   db.widgetSettings[params.productId] = {
     question: b.question.trim(), askIntervalDays: b.askIntervalDays, commentThreshold: b.commentThreshold,
     position: b.position, widgetEnabled: b.widgetEnabled, accentColor: accentColor.toLowerCase(),
-    allowScreenshots, followUpQuestions: normalized.questions, updatedAt: nowIso(),
+    allowScreenshots, followUpQuestions: normalized.questions, version, updatedAt: nowIso(),
   };
+  const history = settingsHistory.get(params.productId) ?? new Map();
+  history.set(version, settingsSnapshot(db.widgetSettings[params.productId]));
+  settingsHistory.set(params.productId, history);
   send(res, 200, db.widgetSettings[params.productId]);
 });
 
@@ -723,7 +796,7 @@ route('GET', '/widget/config', (req, res) => {
   send(res, 200, {
     enabled: true, question: s.question, askIntervalDays: s.askIntervalDays, commentThreshold: s.commentThreshold,
     position: s.position, accentColor: s.accentColor, allowScreenshots: s.allowScreenshots,
-    followUpQuestions: s.followUpQuestions ?? [],
+    followUpQuestions: s.followUpQuestions ?? [], settingsVersion: s.version,
   });
 }, { public: true });
 
@@ -794,7 +867,9 @@ route('GET', '/products/{productId}/ratings', (req, res, { user, params, query }
   const hasComment = query.get('hasComment') === 'true';
   const version = query.get('version');
   const items = ratingsFor(params.productId, pp)
-    .filter((r) => r.score >= min && r.score <= max && (!hasComment || r.comment) && (!version || r.version === version))
+    .filter((r) => r.score >= min && r.score <= max
+      && (!hasComment || r.comment || (r.answers ?? []).some((a) => a.answer && a.answer.trim()))
+      && (!version || r.version === version))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map(reviewView);
   send(res, 200, paginate(items, query));

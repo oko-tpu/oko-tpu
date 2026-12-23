@@ -120,7 +120,11 @@ public class StatsRepository {
         if (until != null) sql.append(" and r.created_at < :until");
         if (minScore != null) sql.append(" and r.score >= :minScore");
         if (maxScore != null) sql.append(" and r.score <= :maxScore");
-        if (hasComment) sql.append(" and r.comment is not null and btrim(r.comment) <> ''");
+        if (hasComment) {
+            sql.append(" and ((r.comment is not null and btrim(r.comment) <> '')"
+                    + " or exists (select 1 from jsonb_array_elements(r.answers) e"
+                    + " where btrim(coalesce(e->>'answer', '')) <> ''))");
+        }
         if (version != null) sql.append(" and r.version = :version");
         return sql.toString();
     }

@@ -17,6 +17,7 @@ import ru.tpu.oko.catalog.repo.ProductOwnerRepository;
 import ru.tpu.oko.catalog.repo.ProductRepository;
 import ru.tpu.oko.catalog.repo.ProductStatus;
 import ru.tpu.oko.catalog.repo.WidgetSettings;
+import ru.tpu.oko.catalog.repo.WidgetSettingsHistoryRepository;
 import ru.tpu.oko.catalog.repo.WidgetSettingsRepository;
 import ru.tpu.oko.common.PageDto;
 import ru.tpu.oko.common.audit.AuditLog;
@@ -45,6 +46,7 @@ public class ProductService {
     private final ProductOwnerRepository owners;
     private final AppUserRepository users;
     private final WidgetSettingsRepository widgetSettings;
+    private final WidgetSettingsHistoryRepository widgetSettingsHistory;
     private final ApiKeyRepository keys;
     private final ProductAccess access;
     private final CurrentUser currentUser;
@@ -52,12 +54,14 @@ public class ProductService {
     private final Clock clock;
 
     public ProductService(ProductRepository products, ProductOwnerRepository owners, AppUserRepository users,
-                          WidgetSettingsRepository widgetSettings, ApiKeyRepository keys, ProductAccess access,
+                          WidgetSettingsRepository widgetSettings, WidgetSettingsHistoryRepository widgetSettingsHistory,
+                          ApiKeyRepository keys, ProductAccess access,
                           CurrentUser currentUser, AuditLog audit, Clock clock) {
         this.products = products;
         this.owners = owners;
         this.users = users;
         this.widgetSettings = widgetSettings;
+        this.widgetSettingsHistory = widgetSettingsHistory;
         this.keys = keys;
         this.access = access;
         this.currentUser = currentUser;
@@ -86,7 +90,10 @@ public class ProductService {
         for (Long ownerId : ownerIds) {
             owners.save(new ProductOwner(product.getId(), ownerId, now));
         }
-        widgetSettings.save(WidgetSettings.defaults(product.getId(), now));
+        WidgetSettings widgetDefaults = WidgetSettings.defaults(product.getId(), now);
+        widgetSettings.save(widgetDefaults);
+        widgetSettingsHistory.save(product.getId(), widgetDefaults.getVersion(), widgetDefaults.isAllowScreenshots(),
+                widgetDefaults.getFollowUpQuestions(), now);
         audit.record(me, "product.create", "product", product.getId(), Map.of("owners", ownerIds));
         return toDtos(List.of(product)).getFirst();
     }

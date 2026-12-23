@@ -47,6 +47,9 @@ public class WidgetSettings {
     @Column(name = "follow_up_questions", nullable = false)
     private String followUpQuestions;
 
+    @Column(nullable = false)
+    private long version;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -64,6 +67,7 @@ public class WidgetSettings {
         s.accentColor = DEFAULT_ACCENT_COLOR;
         s.allowScreenshots = false;
         s.followUpQuestions = DEFAULT_FOLLOW_UP_QUESTIONS;
+        s.version = 1;
         s.updatedAt = now;
         return s;
     }
@@ -79,6 +83,7 @@ public class WidgetSettings {
         this.accentColor = accentColor;
         this.allowScreenshots = allowScreenshots;
         this.followUpQuestions = followUpQuestions;
+        this.version++;
         this.updatedAt = now;
     }
 
@@ -121,6 +126,10 @@ public class WidgetSettings {
 
     public String getFollowUpQuestions() {
         return followUpQuestions;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     public Instant getUpdatedAt() {
