@@ -83,7 +83,7 @@ function EmbedCard({ productId, publicKey, onIssued }: { productId: number; publ
       <Title order={4}>Код виджета</Title>
       <Text size="sm" c="dimmed" mb="sm">Вставьте этот код на все страницы сайта перед &lt;/body&gt;. Виджет подключается после загрузки страницы и не тормозит её; если сервер ОКО недоступен, он просто не появится.</Text>
       {publicKey ? (
-        <Alert color="teal" icon={<IconKey size={18} />} mb="sm" title="Публичный ключ выпущен">
+        <Alert color="oko" icon={<IconKey size={18} />} mb="sm" title="Публичный ключ выпущен">
           <Text size="sm" mb={6}>Ключ уже подставлен в код ниже. Скопируйте код сейчас: после перезагрузки страницы полный ключ больше не покажется.</Text>
           <CopyBlock value={publicKey.key} label="Копировать ключ" />
         </Alert>
@@ -192,10 +192,10 @@ function KeysCard({ productId, onIssued }: { productId: number; onIssued: (k: Ap
             <Table.Tbody>
               {keys.data.items.map((k) => (
                 <Table.Tr key={k.id}>
-                  <Table.Td><Badge variant="light" color={k.type === 'public' ? 'teal' : 'orange'}>{k.type === 'public' ? 'публичный' : 'секретный'}</Badge></Table.Td>
+                  <Table.Td><Badge variant="light" color={k.type === 'public' ? 'oko' : 'orange'}>{k.type === 'public' ? 'публичный' : 'секретный'}</Badge></Table.Td>
                   <Table.Td><Code>{k.keyPrefix}…</Code></Table.Td>
                   <Table.Td><Text size="sm">{formatDate(k.createdAt)}</Text><Text size="xs" c="dimmed">{k.createdBy.fullName}</Text></Table.Td>
-                  <Table.Td>{k.revokedAt ? <Text size="sm" c="dimmed">отозван {formatDate(k.revokedAt)}</Text> : <Text size="sm" c="teal.7">действует</Text>}</Table.Td>
+                  <Table.Td>{k.revokedAt ? <Text size="sm" c="dimmed">отозван {formatDate(k.revokedAt)}</Text> : <Text size="sm" c="oko.7">действует</Text>}</Table.Td>
                   <Table.Td>
                     {!k.revokedAt && (
                       <Group gap="xs" justify="flex-end" wrap="nowrap">
@@ -221,7 +221,7 @@ function IssuedKeyModal({ issued, onClose }: { issued: ApiKeyIssued | null; onCl
     <Modal opened={!!issued} onClose={onClose} title={issued?.type === 'secret' ? 'Новый секретный ключ' : 'Новый публичный ключ'} closeOnClickOutside={false}>
       {issued && (
         <Stack>
-          <Alert color={issued.type === 'secret' ? 'orange' : 'teal'} icon={<IconAlertTriangle size={18} />}>
+          <Alert color={issued.type === 'secret' ? 'orange' : 'oko'} icon={<IconAlertTriangle size={18} />}>
             {issued.type === 'secret'
               ? 'Скопируйте ключ сейчас и сохраните в настройках вашего сервера (.env). Мы показываем его один раз и больше не сможем показать.'
               : 'Скопируйте ключ сейчас. Код вставки на этой вкладке уже обновлён, но после перезагрузки страницы полный ключ больше не покажется. Потеряете — придётся перевыпустить ключ и заменить код на сайтах.'}

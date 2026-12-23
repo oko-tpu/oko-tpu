@@ -64,7 +64,7 @@ export const HEALTH_LABEL: Record<ProductHealthStatus, string> = {
   up: 'Работает', degraded: 'Часть сервисов не работает', down: 'Не работает', unknown: 'Нет данных',
 };
 export const HEALTH_COLOR: Record<ProductHealthStatus, string> = {
-  up: 'green', degraded: 'yellow', down: 'red', unknown: 'gray',
+  up: 'oko', degraded: 'yellow', down: 'red', unknown: 'gray',
 };
 
 export function formatMs(ms: number | null | undefined): string {

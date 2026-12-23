@@ -13,7 +13,7 @@ export function SettingsTab({ product }: { product: Product }) {
   const me = useCurrentUser();
   const archived = product.status === 'archived';
   return (
-    <Stack gap="lg" maw={760}>
+    <Stack gap="lg" className="oko-settings-tab">
       {archived && <Alert color="gray" title="Продукт в архиве">Изменения недоступны. Данные и статистика сохранены.</Alert>}
       {!archived && <MainForm product={product} />}
       {!archived && <CollectionCard product={product} />}
@@ -39,7 +39,7 @@ function MainForm({ product }: { product: Product }) {
   };
 
   return (
-    <Card>
+    <Card className="oko-settings-panel">
       <Title order={4} mb="sm">Основное</Title>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
         <Stack>
@@ -57,7 +57,7 @@ function CollectionCard({ product }: { product: Product }) {
   const update = useUpdateProduct(product.id);
   const paused = product.status === 'paused';
   return (
-    <Card>
+    <Card className="oko-settings-panel oko-collection-panel">
       <Group justify="space-between">
         <div>
           <Title order={4}>Сбор оценок</Title>
@@ -92,7 +92,7 @@ function OwnersCard({ product, readOnly }: { product: Product; readOnly: boolean
   };
 
   return (
-    <Card>
+    <Card className="oko-settings-panel">
       <Title order={4} mb="sm">Владельцы</Title>
       <Table>
         <Table.Tbody>
@@ -129,7 +129,7 @@ function ArchiveCard({ product }: { product: Product }) {
   const archive = useArchiveProduct(product.id);
   const navigate = useNavigate();
   return (
-    <Card style={{ borderColor: 'var(--mantine-color-red-3)' }}>
+    <Card className="oko-settings-panel oko-archive-panel">
       <Group justify="space-between">
         <div>
           <Title order={4}>Архивировать продукт</Title>

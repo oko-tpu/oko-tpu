@@ -18,12 +18,12 @@ export function ServicesTab({ productId }: { productId: number }) {
   const [editing, setEditing] = useState<Service | 'new' | null>(null);
 
   return (
-    <Stack>
-      <Group justify="space-between">
+    <Stack className="oko-services-tab">
+      <Group justify="space-between" className="oko-section-toolbar">
         <Text size="sm" c="dimmed">Сервисы — части продукта (расписание, зачётка…). Оценку можно привязать к сервису через data-service-id в коде виджета.</Text>
         <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>Добавить сервис</Button>
       </Group>
-      <Card padding={0}>
+      <Card padding={0} className="oko-ledger">
         {services.isPending ? <LoadingState /> : services.error ? <ErrorState error={services.error} onRetry={() => services.refetch()} /> : !services.data.items.length ? (
           <EmptyState title="Сервисов пока нет">Добавьте сервис и укажите его идентификатор в мониторинге — появится лампочка «работает / не работает».</EmptyState>
         ) : (

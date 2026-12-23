@@ -1,19 +1,139 @@
-body {
-  background: var(--mantine-color-gray-0);
-}
+:root { --oko-ink:#111a1b; --oko-muted:#60706e; --oko-line:#dce5df; --oko-paper:#f3f6f2; --oko-green:#29be46; --oko-deep:#147d38; --oko-dark:#0c171c; }
+body { background:var(--oko-paper); color:var(--oko-ink); }
+::selection { background:#c9efd2; color:var(--oko-ink); }
+a { color:inherit; }
+a:focus-visible, button:focus-visible, [role="button"]:focus-visible { outline:3px solid #61be79; outline-offset:3px; }
+.tabular { font-variant-numeric:tabular-nums; }
+.code-block { white-space:pre-wrap; word-break:break-all; }
 
-.tabular {
-  font-variant-numeric: tabular-nums;
-}
+.oko-shell .mantine-AppShell-header { background:var(--oko-dark); border:0; box-shadow:inset 0 -3px var(--oko-green); color:#f5faf5; }
+.oko-shell-header { padding-inline:20px; }
+.oko-shell-header .mantine-Text-root { color:inherit; }
+.oko-brand { display:inline-flex; align-items:center; gap:10px; white-space:nowrap; }
+.oko-brand-mark { display:inline-block; width:20px; height:20px; flex:0 0 20px; background:var(--oko-green); clip-path:polygon(50% 0,94% 24%,94% 76%,50% 100%,6% 76%,6% 24%,50% 0,50% 22%,25% 36%,25% 64%,50% 78%,75% 64%,75% 36%,50% 22%); }
+.oko-brand-university { color:var(--oko-green) !important; font-size:.68em; letter-spacing:.02em; }
+.oko-header-link { color:#cbd9d1 !important; }
+.oko-header-link:hover, .oko-user-menu:hover { background:#20342e !important; }
+.oko-user-menu { padding:8px 10px; border-radius:6px; }
+.oko-shell .mantine-AppShell-main { padding-top:89px; }
+.oko-page { max-width:1320px; padding:0 20px 56px !important; }
 
-.clickable-row {
-  cursor: pointer;
-}
-.clickable-row:hover {
-  background: var(--mantine-color-gray-0);
-}
+.oko-page-heading h2, .oko-product-heading h2 { color:#10191a; font-size:clamp(1.7rem,2.2vw,2.25rem); line-height:1.16; letter-spacing:-.025em; }
+.oko-page-heading { padding-block:10px 4px; }
+.oko-product-heading { padding:8px 0 5px; }
+.oko-product-heading > a { display:inline-block; margin-bottom:12px; color:var(--oko-deep); text-decoration:none; }
+.oko-product-heading > a:hover { text-decoration:underline; }
+.oko-product-heading .mantine-Anchor-root { overflow-wrap:anywhere; }
+.oko-product-tabs > .mantine-Tabs-list { gap:12px; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; border-bottom-color:#ccd9d0; }
+.oko-product-tabs > .mantine-Tabs-list .mantine-Tabs-tab { color:#52635a; border-width:0 0 3px; padding:11px 8px; font-weight:600; white-space:nowrap; }
+.oko-product-tabs > .mantine-Tabs-list .mantine-Tabs-tab[data-active] { color:var(--oko-deep); border-color:var(--oko-green); }
 
-.code-block {
-  white-space: pre-wrap;
-  word-break: break-all;
+.oko-stat-strip, .oko-metric-strip { display:grid; gap:0; border:1px solid var(--oko-line); background:#fff; border-radius:8px; overflow:hidden; }
+.oko-stat-strip { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.oko-metric-strip { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.oko-stat, .oko-metric { min-width:0; padding:19px 22px 18px; }
+.oko-stat + .oko-stat, .oko-metric + .oko-metric { border-left:1px solid var(--oko-line); }
+.oko-stat-label, .oko-metric-label, .oko-stat-hint, .oko-metric-hint { color:var(--oko-muted); }
+.oko-stat-value, .oko-metric-value { display:block; margin-top:5px; letter-spacing:-.025em; }
+.oko-metric-value .mantine-Text-root { font-size:1.75rem; line-height:1.25; }
+.oko-metric:first-child { background:#f0f8f0; }
+.oko-attention { display:grid; grid-template-columns:220px minmax(0,1fr); gap:18px; align-items:center; background:#fff8f4; border:1px solid #e9c7bc; border-radius:8px; padding:16px 21px; margin-bottom:16px; }
+.oko-attention-heading .mantine-Text-root:first-child { color:#8d3b27; }
+.oko-attention-heading .mantine-Text-root:last-child { color:#7e655d; }
+.oko-attention-list { display:flex; flex-wrap:wrap; gap:8px; }
+.oko-attention-link { display:flex; gap:8px; align-items:baseline; color:#6f3022; background:#fff; border:1px solid #efdad4; border-radius:5px; padding:7px 10px; text-decoration:none; }
+.oko-attention-link:hover { text-decoration:underline; }
+.oko-attention-link small { color:#80695f; }
+.oko-service-alert { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; border-left:4px solid #bb4c36; background:#fff8f4; padding:12px 17px; }
+.oko-service-alert-names { display:flex; flex-wrap:wrap; gap:8px; }
+.oko-service-alert-names span { color:#8d3b27; background:#fff; border:1px solid #efdad4; border-radius:4px; padding:4px 8px; }
+
+.oko-ledger { background:#fff; border:1px solid var(--oko-line); border-radius:8px; overflow:hidden; }
+.oko-ledger-toolbar { border-bottom:1px solid var(--oko-line); }
+.oko-ledger .mantine-Table-th { background:#f8faf8; color:#50615a; font-size:.75rem; font-weight:700; letter-spacing:.01em; text-transform:none; padding-block:13px; }
+.oko-ledger .mantine-Table-td { padding-block:15px; border-bottom-color:#e6ece7; }
+.oko-ledger .mantine-Table-tr:last-child .mantine-Table-td { border-bottom:0; }
+.oko-product-row .mantine-Table-td { background:#fff; }
+.oko-service-row .mantine-Table-td { background:#f8faf8; }
+.oko-row-link { color:var(--oko-ink); text-decoration:none; }
+.oko-row-link:hover { color:var(--oko-deep); text-decoration:underline; }
+
+.oko-filter-bar, .oko-section-toolbar { align-items:center; gap:12px 20px; padding-block:8px; }
+.oko-overview { gap:22px; }
+.oko-chart-grid { display:grid; grid-template-columns:minmax(0,2fr) minmax(280px,1fr); gap:16px; }
+.oko-chart-grid > .mantine-Card-root, .oko-services-summary, .oko-overview > .mantine-Card-root { border-color:var(--oko-line); border-radius:8px; box-shadow:none; }
+.oko-chart-grid h4, .oko-services-summary h4 { font-size:1rem; }
+.oko-chart-main, .oko-chart-side { min-width:0; }
+.oko-services-summary { margin-top:2px; }
+.oko-services-tab, .oko-releases-tab { gap:14px; }
+.oko-section-toolbar > .mantine-Text-root { max-width:650px; }
+.oko-release-ledger .mantine-Table-td { vertical-align:middle; }
+.oko-release-ledger .mantine-Table-td:nth-child(2) { color:var(--oko-deep); font-variant-numeric:tabular-nums; }
+.oko-release-list { border:1px solid var(--oko-line); border-radius:8px; overflow:hidden; }
+.oko-release-timeline { margin:0; padding:0; list-style:none; }
+.oko-release-item { display:grid; grid-template-columns:125px minmax(0,1fr) 230px 38px; gap:20px; align-items:center; padding:23px 26px; border-bottom:1px solid var(--oko-line); }
+.oko-release-item:last-child { border-bottom:0; }
+.oko-release-item time { color:var(--oko-muted); font-size:.85rem; }
+.oko-release-main { display:grid; grid-template-columns:90px minmax(0,1fr); gap:4px 16px; align-items:baseline; }
+.oko-release-main > .mantine-Text-root:last-child { grid-column:2; }
+.oko-release-version { color:var(--oko-deep); font-variant-numeric:tabular-nums; }
+.oko-release-result .mantine-Text-root:first-child { margin-bottom:3px; }
+
+.oko-settings-tab { max-width:100%; display:grid; grid-template-columns:minmax(0,1.75fr) minmax(280px,1fr); align-items:start; }
+.oko-settings-tab > .oko-settings-panel:nth-child(2) { grid-column:2; grid-row:1; }
+.oko-settings-tab > .oko-settings-panel:nth-child(3) { grid-column:1; grid-row:2; }
+.oko-settings-tab > .oko-settings-panel:nth-child(4) { grid-column:2; grid-row:2; }
+.oko-settings-panel { border-color:var(--oko-line); border-radius:8px; box-shadow:none; }
+.oko-settings-panel h4 { font-size:1.05rem; }
+.oko-archive-panel { border-color:#e8c7c7; }
+.oko-archive-panel .mantine-Button-root { color:#ad2525; }
+
+.oko-login { min-height:100vh; display:grid; grid-template-columns:58% 42%; }
+.oko-login-intro { background:var(--oko-dark); color:#f6faf6; padding:clamp(32px,5vw,80px); display:flex; flex-direction:column; justify-content:space-between; min-height:100vh; position:relative; overflow:hidden; }
+.oko-login-intro::after { content:''; position:absolute; right:-80px; bottom:-180px; width:420px; height:420px; border:52px solid rgba(32,126,62,.15); transform:rotate(30deg); clip-path:polygon(50% 0,94% 24%,94% 76%,50% 100%,6% 76%,6% 24%); pointer-events:none; }
+.oko-login-brand { display:flex; align-items:center; gap:9px; font-size:1.25rem; font-weight:800; }
+.oko-login-brand > span:last-child { color:var(--oko-green); font-size:.7rem; }
+.oko-login-intro h1 { max-width:680px; margin:15px 0; font-size:clamp(2.4rem,4vw,4.7rem); line-height:1.04; letter-spacing:-.045em; }
+.oko-login-kicker { color:var(--oko-green); font-size:.75rem; font-weight:700; letter-spacing:.12em; text-transform:uppercase; }
+.oko-login-description { max-width:600px; color:#c0d0c8; font-size:1.1rem; line-height:1.6; }
+.oko-login-footer { color:#91a69b; font-size:.8rem; }
+.oko-login-entry { display:grid; place-items:center; padding:32px; background:#fff; }
+.oko-login-entry h2 { font-size:clamp(1.7rem,2.2vw,2.2rem); letter-spacing:-.025em; }
+.oko-login-entry .mantine-Button-root { background:var(--oko-deep); }
+
+@media (max-width:900px) {
+  .oko-release-item { grid-template-columns:95px minmax(0,1fr) 38px; gap:12px; padding:18px; }
+  .oko-release-result { grid-column:2; }
+  .oko-release-item > .mantine-Menu-root { grid-column:3; grid-row:1; }
+  .oko-stat-strip { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .oko-stat:nth-child(4) { border-left:0; border-top:1px solid var(--oko-line); }
+  .oko-stat:nth-child(5) { border-top:1px solid var(--oko-line); }
+  .oko-chart-grid, .oko-settings-tab { grid-template-columns:1fr; }
+  .oko-settings-tab > .oko-settings-panel:nth-child(n) { grid-column:1; grid-row:auto; }
 }
+@media (max-width:640px) {
+  .oko-release-item { grid-template-columns:minmax(0,1fr) 38px; }
+  .oko-release-item time { grid-column:1; }
+  .oko-release-main, .oko-release-result { grid-column:1; }
+  .oko-release-item > .mantine-ActionIcon-root { grid-column:2; grid-row:1; }
+  .oko-attention { grid-template-columns:1fr; }
+  .oko-page { padding-inline:12px !important; }
+  .oko-shell-header { padding-inline:12px; }
+  .oko-shell .mantine-AppShell-main { padding-top:77px; }
+  .oko-shell-header .oko-user-menu .mantine-Badge-root { display:none; }
+  .oko-shell-header .oko-user-menu .mantine-Text-root { max-width:100px; }
+  .oko-page-heading { align-items:flex-start; }
+  .oko-page-heading .mantine-Button-root { width:100%; }
+  .oko-stat-strip, .oko-metric-strip { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .oko-stat:nth-child(n) { border-top:0; border-left:0; }
+  .oko-stat:nth-child(even) { border-left:1px solid var(--oko-line); }
+  .oko-stat:nth-child(n+3), .oko-metric:nth-child(n+3) { border-top:1px solid var(--oko-line); }
+  .oko-metric:nth-child(3) { border-left:0; }
+  .oko-filter-bar > .mantine-Select-root { width:100% !important; }
+  .oko-login { display:flex; flex-direction:column; }
+  .oko-login-intro { min-height:42vh; padding:28px 24px; gap:40px; }
+  .oko-login-intro h1 { font-size:2.4rem; }
+  .oko-login-intro::after { display:none; }
+  .oko-login-entry { min-height:58vh; padding:30px 24px; }
+}
+@media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }

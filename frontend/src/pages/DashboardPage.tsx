@@ -5,7 +5,7 @@ import {
   ActionIcon, Badge, Button, Card, Checkbox, Group, SimpleGrid, Table, Text, TextInput, Title,
 } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconPlus, IconSearch } from '@tabler/icons-react';
-import { Link, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { useCurrentUser, useDashboard } from '../api/hooks';
 import type { DashboardProduct } from '../api/types';
 import { EmptyState, ErrorState, LoadingState } from '../components/States';
@@ -14,11 +14,11 @@ import { formatAverage, formatMs, shares } from '../lib/format';
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <Card padding="md">
-      <Text size="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text>
-      <Text size="xl" fw={700} className="tabular">{value}</Text>
-      {hint && <Text size="xs" c="dimmed">{hint}</Text>}
-    </Card>
+    <div className="oko-stat">
+      <Text size="sm" className="oko-stat-label">{label}</Text>
+      <Text size="xl" fw={700} className="tabular oko-stat-value">{value}</Text>
+      {hint && <Text size="xs" className="oko-stat-hint">{hint}</Text>}
+    </div>
   );
 }
 
@@ -27,7 +27,6 @@ const pct = (v: number | null) => (v == null ? '—' : `${v}%`);
 export function DashboardPage() {
   const dashboard = useDashboard();
   const me = useCurrentUser();
-  const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [onlyProblems, setOnlyProblems] = useState(false);
   const [open, setOpen] = useState<Record<number, boolean>>({});
@@ -56,15 +55,19 @@ export function DashboardPage() {
     };
   }, [dashboard.data]);
 
+  const failing = (dashboard.data?.products ?? []).flatMap((product) =>
+    product.services.filter((service) => service.health.status === 'down').map((service) => ({ product, service })),
+  );
+
   if (dashboard.isPending) return <LoadingState />;
   if (dashboard.error) return <ErrorState error={dashboard.error} onRetry={() => dashboard.refetch()} />;
 
   const days = dashboard.data.ratingPeriodDays;
   const header = (
-    <Group justify="space-between" align="flex-end" mb="md">
+    <Group justify="space-between" align="flex-end" mb="lg" className="oko-page-heading">
       <div>
         <Title order={2}>{me.data?.isAdmin ? 'Все продукты' : 'Мои продукты'}</Title>
-        <Text c="dimmed" size="sm">Оценки за последние {days} дней. Статус — из системы мониторинга.</Text>
+        <Text c="dimmed" size="sm">Состояние сервисов сейчас · оценки за последние {days} дней</Text>
       </div>
       <Button component={Link} to="/products/new" leftSection={<IconPlus size={16} />}>Добавить продукт</Button>
     </Group>
@@ -86,7 +89,22 @@ export function DashboardPage() {
   return (
     <>
       {header}
-      <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} mb="md">
+      {failing.length > 0 && (
+        <section className="oko-attention" aria-label="Сервисы, которые сейчас не работают">
+          <div className="oko-attention-heading">
+            <Text fw={700}>Требуют внимания</Text>
+            <Text size="sm">Не работают сейчас: {failing.length}</Text>
+          </div>
+          <div className="oko-attention-list">
+            {failing.map(({ product, service }) => (
+              <Link key={`${product.id}-${service.id}`} to={`/products/${product.id}/services`} className="oko-attention-link">
+                <span>{service.name}</span><small>{product.name}</small>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} mb="lg" className="oko-stat-strip">
         <Stat label="Продуктов" value={String(totals.products)} />
         <Stat label="Сервисов" value={String(totals.services)} />
         <Stat label={`Оценок за ${days} дн.`} value={totals.count.toLocaleString('ru-RU')} />
@@ -94,8 +112,8 @@ export function DashboardPage() {
         <Stat label="Не работают сейчас" value={String(totals.down)} hint="сервисов" />
       </SimpleGrid>
 
-      <Card padding={0}>
-        <Group p="md" gap="md">
+      <section className="oko-ledger" aria-label="Продукты и сервисы">
+        <Group p="md" gap="md" className="oko-ledger-toolbar">
           <TextInput
             placeholder="Поиск по названию"
             leftSection={<IconSearch size={16} />}
@@ -125,25 +143,24 @@ export function DashboardPage() {
                   product={p}
                   open={!!open[p.id]}
                   onToggle={() => setOpen((o) => ({ ...o, [p.id]: !o[p.id] }))}
-                  onOpen={(serviceId) => navigate(`/products/${p.id}${serviceId ? `?service=${serviceId}` : ''}`)}
                 />
               ))}
             </Table.Tbody>
           </Table>
         </Table.ScrollContainer>
         {!products.length && <EmptyState title="Ничего не нашлось">Измените поиск или снимите фильтр.</EmptyState>}
-      </Card>
+      </section>
     </>
   );
 }
 
-function ProductRows({ product: p, open, onToggle, onOpen }: {
-  product: DashboardProduct; open: boolean; onToggle: () => void; onOpen: (serviceId?: number) => void;
+function ProductRows({ product: p, open, onToggle }: {
+  product: DashboardProduct; open: boolean; onToggle: () => void;
 }) {
   return (
     <Fragment>
-      <Table.Tr className="clickable-row" onClick={() => onOpen()}>
-        <Table.Td onClick={(e) => e.stopPropagation()}>
+      <Table.Tr className="oko-product-row">
+        <Table.Td>
           {p.services.length > 0 && (
             <ActionIcon variant="subtle" color="gray" onClick={onToggle} aria-label={open ? 'Свернуть сервисы' : 'Показать сервисы'} aria-expanded={open}>
               {open ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
@@ -152,7 +169,7 @@ function ProductRows({ product: p, open, onToggle, onOpen }: {
         </Table.Td>
         <Table.Td>
           <Group gap="xs" wrap="nowrap">
-            <Text fw={600}>{p.name}</Text>
+            <Text component={Link} to={`/products/${p.id}`} fw={600} className="oko-row-link">{p.name}</Text>
             {p.status === 'paused' && <Badge size="xs" color="gray" variant="light">сбор приостановлен</Badge>}
             <Text size="xs" c="dimmed">{p.services.length ? `${p.services.length} серв.` : ''}</Text>
           </Group>
@@ -163,9 +180,9 @@ function ProductRows({ product: p, open, onToggle, onOpen }: {
         <Table.Td className="tabular">{formatMs(p.health.responseMs)}</Table.Td>
       </Table.Tr>
       {open && p.services.map((s) => (
-        <Table.Tr key={`s${s.id}`} className="clickable-row" onClick={() => onOpen(s.id)} bg="gray.0">
+        <Table.Tr key={`s${s.id}`} className="oko-service-row">
           <Table.Td />
-          <Table.Td pl="xl"><Text size="sm">{s.name}</Text></Table.Td>
+          <Table.Td pl="xl"><Text component={Link} to={`/products/${p.id}?service=${s.id}`} size="sm" className="oko-row-link">{s.name}</Text></Table.Td>
           <Table.Td><HealthDot health={s.health} withLabel /></Table.Td>
           <Table.Td><RatingValue stats={s.rating} /></Table.Td>
           <Table.Td className="tabular">{pct(shares(s.rating).positive)}</Table.Td>

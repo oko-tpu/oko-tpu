@@ -24,7 +24,7 @@ const TABS = [
 ] as const;
 
 const STATUS_BADGE = {
-  active: { color: 'teal', label: 'Активен' },
+  active: { color: 'oko', label: 'Активен' },
   paused: { color: 'gray', label: 'Сбор приостановлен' },
   archived: { color: 'dark', label: 'В архиве' },
 } as const;
@@ -48,8 +48,8 @@ export function ProductPage() {
   const badge = STATUS_BADGE[p.status];
 
   return (
-    <Stack gap="md">
-      <div>
+    <Stack gap="md" className="oko-product-page">
+      <header className="oko-product-heading">
         <Anchor component={Link} to="/" size="sm">← Все продукты</Anchor>
         <Group justify="space-between" align="flex-start" mt={4}>
           <div>
@@ -69,9 +69,9 @@ export function ProductPage() {
             </Group>
           )}
         </Group>
-      </div>
+      </header>
 
-      <Tabs value={tab} onChange={(v) => v && navigate(`/products/${id}/${v === 'overview' ? '' : v}`)} keepMounted={false}>
+      <Tabs value={tab} onChange={(v) => v && navigate(`/products/${id}/${v === 'overview' ? '' : v}`)} keepMounted={false} className="oko-product-tabs">
         <Tabs.List>
           {TABS.map((t) => <Tabs.Tab key={t.value} value={t.value}>{t.label}</Tabs.Tab>)}
         </Tabs.List>

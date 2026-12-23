@@ -10,19 +10,20 @@ export function Layout({ user, children }: { user: CurrentUser; children: ReactN
   const logout = useLogout();
 
   return (
-    <AppShell header={{ height: 56 }} padding="md">
+    <AppShell header={{ height: 64 }} padding="md" className="oko-shell">
       <AppShell.Header>
-        <Container size="xl" h="100%">
+        <Container size="xl" h="100%" className="oko-shell-header">
           <Group h="100%" justify="space-between" wrap="nowrap">
             <Group gap="lg" wrap="nowrap">
-              <UnstyledButton component={Link} to="/" aria-label="ОКО ТПУ, на главную">
-                <Text fw={800} size="lg">ОКО <Text span c="teal.7" fw={800}>ТПУ</Text></Text>
+              <UnstyledButton component={Link} to="/" aria-label="ОКО ТПУ, на главную" className="oko-brand">
+                <span className="oko-brand-mark" aria-hidden="true" />
+                <Text fw={800} size="lg">ОКО <Text span fw={600} className="oko-brand-university">ТПУ</Text></Text>
               </UnstyledButton>
-              <Button component={Link} to="/" variant="subtle" color="gray" size="compact-sm" visibleFrom="xs">Продукты</Button>
+              <Button component={Link} to="/" variant="subtle" size="compact-sm" visibleFrom="xs" className="oko-header-link">Продукты</Button>
             </Group>
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
-                <UnstyledButton>
+                <UnstyledButton className="oko-user-menu" aria-label={`Меню пользователя ${user.fullName}`}>
                   <Group gap={6} wrap="nowrap">
                     <Text size="sm" truncate maw={220}>{user.fullName}</Text>
                     {user.isAdmin && <Badge size="xs" variant="light">админ ЦЭУ</Badge>}
@@ -43,7 +44,7 @@ export function Layout({ user, children }: { user: CurrentUser; children: ReactN
         </Container>
       </AppShell.Header>
       <AppShell.Main>
-        <Container size="xl" px={0}>{children}</Container>
+        <Container size="xl" px={0} className="oko-page">{children}</Container>
       </AppShell.Main>
     </AppShell>
   );

@@ -67,7 +67,7 @@ async function main() {
   await waitFor('http://localhost:5173/widget/v1/loader.js');
   await waitFor('http://localhost:5500');
   await sleep(500);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.OKO_CHROMIUM_PATH || undefined });
 
   // 1. HTML: оценка 2 с текстом доходит до сервера
   {

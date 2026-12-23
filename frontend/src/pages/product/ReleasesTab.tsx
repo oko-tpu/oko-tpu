@@ -1,6 +1,6 @@
 // Релизы: метка (дата, версия, название), изменение средней «до/после» и форма добавления.
 import { useState } from 'react';
-import { ActionIcon, Button, Card, Group, Menu, Modal, Select, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
+import { ActionIcon, Button, Card, Group, Menu, Modal, Select, Stack, Text, Textarea, TextInput } from '@mantine/core';
 import { DateTimePicker } from '@mantine/dates';
 import { IconDots, IconPlus } from '@tabler/icons-react';
 import dayjs from 'dayjs';
@@ -23,7 +23,7 @@ function Delta({ productId, releaseId }: { productId: number; releaseId: number 
   return (
     <Group gap={6} className="tabular" wrap="nowrap">
       <Text size="sm">{formatAverage(cmp.data.before.stats.average)} → {formatAverage(cmp.data.after.stats.average)}</Text>
-      <Text size="sm" fw={600} c={low ? 'gray.6' : d < 0 ? 'red.7' : 'teal.7'}>({d > 0 ? '+' : ''}{formatAverage(d)})</Text>
+      <Text size="sm" fw={600} c={low ? 'gray.6' : d < 0 ? 'red.7' : 'oko.7'}>({d > 0 ? '+' : ''}{formatAverage(d)})</Text>
       {low && <Text size="xs" c="dimmed">мало оценок</Text>}
     </Group>
   );
@@ -37,48 +37,38 @@ export function ReleasesTab({ productId }: { productId: number }) {
   const svcName = (id?: number | null) => services.data?.items.find((s) => s.id === id)?.name;
 
   return (
-    <Stack>
-      <Group justify="space-between">
+    <Stack className="oko-releases-tab">
+      <Group justify="space-between" className="oko-section-toolbar">
         <Text c="dimmed" size="sm">Сравнение: 14 дней до релиза и 14 дней после. Окно обрезается соседним релизом.</Text>
         <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing('new')}>Отметить релиз</Button>
       </Group>
-      <Card padding={0}>
+      <Card padding={0} className="oko-release-list">
         {releases.isPending ? <LoadingState /> : releases.error && isNotImplemented(releases.error) ? <NotImplementedState what="Разметка релизов" /> : releases.error ? <ErrorState error={releases.error} onRetry={() => releases.refetch()} /> : !releases.data.items.length ? (
           <EmptyState title="Релизов пока нет">Отметьте выход новой версии, чтобы увидеть, как изменились оценки.</EmptyState>
         ) : (
-          <Table.ScrollContainer minWidth={640}>
-            <Table>
-              <Table.Thead>
-                <Table.Tr><Table.Th>Дата</Table.Th><Table.Th>Версия</Table.Th><Table.Th>Название</Table.Th><Table.Th>Сервис</Table.Th><Table.Th>Средняя до → после</Table.Th><Table.Th w={48} /></Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {releases.data.items.map((r) => (
-                  <Table.Tr key={r.id}>
-                    <Table.Td>{formatDate(r.releasedAt)}</Table.Td>
-                    <Table.Td><Text fw={600} size="sm">{r.version}</Text></Table.Td>
-                    <Table.Td>
-                      <Text size="sm">{r.title}</Text>
-                      {r.description && <Text size="xs" c="dimmed">{r.description}</Text>}
-                    </Table.Td>
-                    <Table.Td><Text size="sm" c={r.serviceId ? undefined : 'dimmed'}>{svcName(r.serviceId) ?? 'весь продукт'}</Text></Table.Td>
-                    <Table.Td><Delta productId={productId} releaseId={r.id} /></Table.Td>
-                    <Table.Td>
-                      <Menu position="bottom-end" withinPortal>
-                        <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label="Действия с релизом"><IconDots size={16} /></ActionIcon></Menu.Target>
-                        <Menu.Dropdown>
-                          <Menu.Item onClick={() => setEditing(r)}>Изменить</Menu.Item>
-                          <Menu.Item color="red" onClick={() => {
-                            if (!window.confirm(`Удалить метку релиза ${r.version}? Оценки не пострадают.`)) return;
-                            del.mutate(r.id, { onSuccess: () => notifyOk('Метка удалена'), onError: (e) => notifyError(e) });
-                          }}>Удалить</Menu.Item>
-                        </Menu.Dropdown>
-                      </Menu>
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
+          <ol className="oko-release-timeline">
+            {releases.data.items.map((r) => (
+              <li key={r.id} className="oko-release-item">
+                <time dateTime={r.releasedAt}>{formatDate(r.releasedAt)}</time>
+                <div className="oko-release-main">
+                  <Text fw={700} className="oko-release-version">v{r.version}</Text>
+                  <div><Text fw={600}>{r.title}</Text>{r.description && <Text size="sm" c="dimmed">{r.description}</Text>}</div>
+                  <Text size="sm" c="dimmed">{svcName(r.serviceId) ?? 'весь продукт'}</Text>
+                </div>
+                <div className="oko-release-result"><Text size="xs" c="dimmed">Средняя до → после</Text><Delta productId={productId} releaseId={r.id} /></div>
+                <Menu position="bottom-end" withinPortal>
+                  <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label={`Действия с релизом ${r.version}`}><IconDots size={16} /></ActionIcon></Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item onClick={() => setEditing(r)}>Изменить</Menu.Item>
+                    <Menu.Item color="red" onClick={() => {
+                      if (!window.confirm(`Удалить метку релиза ${r.version}? Оценки не пострадают.`)) return;
+                      del.mutate(r.id, { onSuccess: () => notifyOk('Метка удалена'), onError: (e) => notifyError(e) });
+                    }}>Удалить</Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
+              </li>
+            ))}
+          </ol>
         )}
       </Card>
       {editing && (

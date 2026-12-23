@@ -19,7 +19,7 @@ export function HealthDot({ health, withLabel = false }: { health: Health | Prod
   );
 }
 
-const TONE_COLOR = { green: 'teal.7', yellow: 'yellow.8', red: 'red.7', gray: 'gray.6' } as const;
+const TONE_COLOR = { green: 'oko.7', yellow: 'yellow.8', red: 'red.7', gray: 'gray.6' } as const;
 
 /** Средняя оценка с n рядом. При n < 20 — серым с подписью «мало оценок». */
 export function RatingValue({ stats, size = 'sm' }: { stats: Pick<RatingStats, 'average' | 'count' | 'lowSample'>; size?: string }) {

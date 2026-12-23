@@ -35,7 +35,7 @@ export function errorText(error: unknown): string {
     if (error.status === 503) return 'Сервис временно недоступен. Попробуйте позже.';
     return error.message;
   }
-  return 'Что-то пошло не так.';
+  return 'Не удалось получить данные. Попробуйте ещё раз.';
 }
 
 export function ErrorState({ error, onRetry, fullHeight }: { error: unknown; onRetry?: () => void; fullHeight?: boolean }) {

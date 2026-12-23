@@ -8,7 +8,7 @@ export function CopyBlock({ value, block = false, label = 'Копировать'
       <CopyButton value={value} timeout={1500}>
         {({ copied, copy }) => (
           <Tooltip label={copied ? 'Скопировано' : label} withArrow>
-            <ActionIcon variant="light" color={copied ? 'teal' : 'gray'} onClick={copy} aria-label={label}>
+            <ActionIcon variant="light" color={copied ? 'oko' : 'gray'} onClick={copy} aria-label={label}>
               {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
             </ActionIcon>
           </Tooltip>

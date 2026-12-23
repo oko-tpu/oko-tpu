@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, isNotImplemented, LoadingState, NotImplementedS
 import { formatDateTime, PERIOD_OPTIONS, periodRange, type PeriodKey } from '../../lib/format';
 
 const ROLE = { student: 'студент', staff: 'сотрудник', unknown: null } as const;
-const SCORE_COLOR = ['', 'red', 'red', 'yellow', 'teal', 'teal'];
+const SCORE_COLOR = ['', 'red', 'red', 'yellow', 'oko', 'oko'];
 
 export function ReviewsTab({ productId }: { productId: number }) {
   const [periodKey, setPeriodKey] = useState<PeriodKey>('30');

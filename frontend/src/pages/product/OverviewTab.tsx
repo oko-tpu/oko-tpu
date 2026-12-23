@@ -14,11 +14,11 @@ import {
 
 function Metric({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <Card padding="md">
-      <Text size="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text>
-      <div className="tabular">{children}</div>
-      {hint && <Text size="xs" c="dimmed">{hint}</Text>}
-    </Card>
+    <div className="oko-metric">
+      <Text size="sm" className="oko-metric-label">{label}</Text>
+      <div className="tabular oko-metric-value">{children}</div>
+      {hint && <Text size="xs" className="oko-metric-hint">{hint}</Text>}
+    </div>
   );
 }
 
@@ -26,20 +26,20 @@ function SummaryCards({ s }: { s: RatingStats }) {
   const sh = shares(s);
   const tone = averageTone(s);
   return (
-    <SimpleGrid cols={{ base: 2, md: 4 }}>
+    <div className="oko-metric-strip">
       <Metric label="Средняя оценка" hint={s.lowSample && s.count ? `мало оценок (n=${s.count})` : undefined}>
         <Text size="xl" fw={700} c={TONE_COLOR[tone]}>{formatAverage(s.average)}</Text>
       </Metric>
       <Metric label="Оценок (n)"><Text size="xl" fw={700}>{s.count.toLocaleString('ru-RU')}</Text></Metric>
       <Metric label="Положительных / отрицательных" hint="4–5 и 1–2, % от n">
         <Text size="xl" fw={700}>
-          <Text span inherit c="teal.7">{sh.positive ?? '—'}%</Text>{' / '}<Text span inherit c="red.7">{sh.negative ?? '—'}%</Text>
+          <Text span inherit c="oko.7">{sh.positive ?? '—'}%</Text>{' / '}<Text span inherit c="red.7">{sh.negative ?? '—'}%</Text>
         </Text>
       </Metric>
       <Metric label="Индекс удовлетворённости" hint="от −100 до +100">
         <Text size="xl" fw={700} c={s.lowSample ? 'gray.6' : undefined}>{formatIndex(s.index)}</Text>
       </Metric>
-    </SimpleGrid>
+    </div>
   );
 }
 
@@ -65,6 +65,7 @@ export function OverviewTab({ productId }: { productId: number }) {
   const releases = useReleases(productId);
 
   const serviceOptions = [{ value: '', label: 'Весь продукт' }, ...(services.data?.items ?? []).map((s) => ({ value: String(s.id), label: s.name }))];
+  const failingServices = services.data?.items.filter((s) => s.status === 'active' && s.health.status === 'down') ?? [];
 
   const chartData = useMemo(() => {
     if (!series.data) return [];
@@ -82,8 +83,14 @@ export function OverviewTab({ productId }: { productId: number }) {
   }, [series.data, releases.data, chartData, serviceId]);
 
   return (
-    <Stack>
-      <Group justify="space-between">
+    <Stack className="oko-overview">
+      {failingServices.length > 0 && (
+        <div className="oko-service-alert" role="status">
+          <div><Text fw={700}>Сейчас не работают</Text><Text size="sm" c="dimmed">Последний статус из мониторинга</Text></div>
+          <div className="oko-service-alert-names">{failingServices.map((s) => <span key={s.id}>{s.name}</span>)}</div>
+        </div>
+      )}
+      <Group justify="space-between" className="oko-filter-bar">
         <SegmentedControl data={PERIOD_OPTIONS} value={periodKey} onChange={(v) => setPeriodKey(v as PeriodKey)} aria-label="Период" />
         <Select
           data={serviceOptions}
@@ -104,8 +111,8 @@ export function OverviewTab({ productId }: { productId: number }) {
       ) : (
         <>
           <SummaryCards s={summary.data} />
-          <SimpleGrid cols={{ base: 1, md: 3 }}>
-            <Card style={{ gridColumn: 'span 2' }}>
+          <div className="oko-chart-grid">
+            <Card className="oko-chart-main">
               <Title order={4} mb="xs">Динамика средней оценки</Title>
               {series.isPending ? <LoadingState /> : series.error ? <ErrorState error={series.error} onRetry={() => series.refetch()} /> : (
                 <>
@@ -113,11 +120,11 @@ export function OverviewTab({ productId }: { productId: number }) {
                     h={260}
                     data={chartData}
                     dataKey="label"
-                    series={[{ name: 'average', label: 'Средняя', color: 'teal.6' }]}
+                    series={[{ name: 'average', label: 'Средняя', color: 'oko.6' }]}
                     yAxisProps={{ domain: [1, 5], ticks: [1, 2, 3, 4, 5] }}
                     referenceLines={releaseLines}
                     connectNulls
-                    curveType="monotone"
+                    curveType="linear"
                     valueFormatter={(v) => formatAverage(v)}
                     tooltipProps={{
                       content: ({ payload }) => {
@@ -140,22 +147,22 @@ export function OverviewTab({ productId }: { productId: number }) {
                 </>
               )}
             </Card>
-            <Card>
+            <Card className="oko-chart-side">
               <Title order={4} mb="xs">Распределение оценок</Title>
               <BarChart
                 h={260}
                 data={summary.data.histogram.map((b) => ({ score: `${b.score}★`, count: b.count }))}
                 dataKey="score"
-                series={[{ name: 'count', label: 'Оценок', color: 'teal.5' }]}
+                series={[{ name: 'count', label: 'Оценок', color: 'oko.6' }]}
               />
             </Card>
-          </SimpleGrid>
+          </div>
         </>
       )}
 
       {releases.error && isNotImplemented(releases.error) ? null : <ReleaseComparisonCard productId={productId} releases={releases.data?.items ?? []} />}
 
-      <Card>
+      <Card className="oko-services-summary">
         <Title order={4} mb="xs">Сервисы внутри</Title>
         {services.isPending ? <LoadingState /> : services.error ? <ErrorState error={services.error} /> : !services.data.items.length ? (
           <EmptyState title="Сервисов нет">Добавьте их на вкладке «Сервисы», чтобы видеть статус из мониторинга.</EmptyState>
@@ -222,7 +229,7 @@ function ReleaseComparisonCard({ productId, releases }: { productId: number; rel
           </div>
           <div>
             <Text size="xs" c="dimmed">Разница</Text>
-            <Text size="xl" fw={700} className="tabular" c={cmp.data.averageDelta == null ? 'dimmed' : cmp.data.averageDelta < 0 ? 'red.7' : 'teal.7'}>
+            <Text size="xl" fw={700} className="tabular" c={cmp.data.averageDelta == null ? 'dimmed' : cmp.data.averageDelta < 0 ? 'red.7' : 'oko.7'}>
               {cmp.data.averageDelta == null ? '—' : `${cmp.data.averageDelta > 0 ? '▲ +' : cmp.data.averageDelta < 0 ? '▼ ' : ''}${formatAverage(cmp.data.averageDelta)}`}
             </Text>
             {(cmp.data.before.clippedByReleaseId || cmp.data.after.clippedByReleaseId) && (
