@@ -10,6 +10,7 @@
     "mock": "node mock/server.mjs",
     "mock:prism": "prism mock ../contracts/oko-openapi.yaml -p 4010",
     "demo": "node scripts/demo.mjs",
+    "preview:design": "node scripts/preview-design.mjs",
     "test-pages": "node scripts/test-pages.mjs",
     "build": "tsc -b && vite build",
     "build:widget": "node scripts/build-widget.mjs",

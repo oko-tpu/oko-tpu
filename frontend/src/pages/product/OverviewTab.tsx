@@ -107,7 +107,7 @@ export function OverviewTab({ productId }: { productId: number }) {
                     yAxisProps={{ domain: [1, 5], ticks: [1, 2, 3, 4, 5] }}
                     referenceLines={releaseLines}
                     connectNulls
-                    curveType="monotone"
+                    curveType="linear"
                     valueFormatter={(v) => formatAverage(v)}
                     tooltipProps={{
                       content: ({ payload }) => {
@@ -136,7 +136,7 @@ export function OverviewTab({ productId }: { productId: number }) {
                 h={260}
                 data={summary.data.histogram.map((b) => ({ score: `${b.score}★`, count: b.count }))}
                 dataKey="score"
-                series={[{ name: 'count', label: 'Оценок', color: 'tpu.5' }]}
+                series={[{ name: 'count', label: 'Оценок', color: 'tpu.6' }]}
               />
             </Card>
           </SimpleGrid>

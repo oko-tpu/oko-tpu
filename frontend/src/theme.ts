@@ -15,7 +15,7 @@ export const theme = createTheme({
       '#93dba8',
       '#6ccf88',
       '#46c469',
-      '#28be46',
+      '#29be46',
       '#1f9c39',
       '#177b2d',
       '#0f5a21',

@@ -5,6 +5,7 @@
   --oko-text: #1d2433;
   --oko-muted: #5b6475;
   --oko-border: #d9dee7;
+  --oko-brand: #29be46;
   --oko-accent: #177b2d;
   --oko-accent-ink: #fff;
   --oko-star: #c9ced8;
@@ -22,6 +23,7 @@ body {
   position: relative;
   background: var(--oko-bg);
   border: 1px solid var(--oko-border);
+  border-top: 3px solid var(--oko-brand);
   border-radius: 12px;
   box-shadow: 0 6px 20px rgba(20, 30, 50, 0.16);
   padding: 16px 16px 14px;

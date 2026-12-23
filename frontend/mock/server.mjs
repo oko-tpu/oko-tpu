@@ -13,6 +13,7 @@ import path from 'node:path';
 import { buildSeed } from './data.mjs';
 
 const PORT = Number(process.env.MOCK_PORT || 4010);
+const PREVIEW_NO_AUTH = process.env.OKO_PREVIEW_NO_AUTH === '1';
 // Домен ОКО: в разработке панель, виджет и API открываются через Vite на :5173 (см. vite.config.ts).
 const PUBLIC_ORIGIN = process.env.OKO_PUBLIC_ORIGIN || 'http://localhost:5173';
 const SELF_ORIGINS = new Set([PUBLIC_ORIGIN, `http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
@@ -181,6 +182,7 @@ function currentUser(req) {
   return uid ? db.users.find((u) => u.id === uid) : null;
 }
 function requireUser(req) {
+  if (PREVIEW_NO_AUTH) return db.users.find((u) => u.isAdmin);
   const u = currentUser(req);
   if (!u) throw new ApiError(401, 'UNAUTHORIZED', 'Нужно войти');
   return u;
@@ -939,6 +941,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`[mock] ОКО мок-сервер: http://localhost:${PORT}${API}`);
+  if (PREVIEW_NO_AUTH) console.log('[mock] Локальный просмотр: демо-администратор без входа; данные хранятся только в памяти');
   console.log(`[mock] виджет: http://localhost:${PORT}/widget/v1/loader.js (из widget/${process.env.WIDGET_DIR || 'src'})`);
   console.log(`[mock] режим сбоев: http://localhost:${PORT}/__mock/mode?widget=ok|500|slow|403`);
 });
