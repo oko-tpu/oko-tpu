@@ -1,32 +1,22 @@
-// Главный экран: дерево «продукт → сервисы» с лампочками, оценками и откликом.
-// Данные — GET /dashboard (средняя за 30 дней). Поиск и фильтр работают на клиенте.
 import { Fragment, useMemo, useState } from 'react';
 import {
-  ActionIcon, Badge, Button, Card, Checkbox, Group, SimpleGrid, Table, Text, TextInput, Title,
+  ActionIcon, Badge, Button, Checkbox, Group, Table, Text, TextInput, Title,
 } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconPlus, IconSearch } from '@tabler/icons-react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useCurrentUser, useDashboard } from '../api/hooks';
 import type { DashboardProduct } from '../api/types';
 import { EmptyState, ErrorState, LoadingState } from '../components/States';
 import { HealthDot, RatingValue } from '../components/Indicators';
+import { Metric, MetricStrip } from '../components/Metrics';
 import { formatAverage, formatMs, shares } from '../lib/format';
-
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="oko-stat">
-      <Text size="sm" className="oko-stat-label">{label}</Text>
-      <Text size="xl" fw={700} className="tabular oko-stat-value">{value}</Text>
-      {hint && <Text size="xs" className="oko-stat-hint">{hint}</Text>}
-    </div>
-  );
-}
 
 const pct = (v: number | null) => (v == null ? '—' : `${v}%`);
 
 export function DashboardPage() {
   const dashboard = useDashboard();
   const me = useCurrentUser();
+  const navigate = useNavigate();
   const [q, setQ] = useState('');
   const [onlyProblems, setOnlyProblems] = useState(false);
   const [open, setOpen] = useState<Record<number, boolean>>({});
@@ -55,33 +45,31 @@ export function DashboardPage() {
     };
   }, [dashboard.data]);
 
-  const failing = (dashboard.data?.products ?? []).flatMap((product) =>
-    product.services.filter((service) => service.health.status === 'down').map((service) => ({ product, service })),
-  );
-
   if (dashboard.isPending) return <LoadingState />;
   if (dashboard.error) return <ErrorState error={dashboard.error} onRetry={() => dashboard.refetch()} />;
 
   const days = dashboard.data.ratingPeriodDays;
   const header = (
-    <Group justify="space-between" align="flex-end" mb="lg" className="oko-page-heading">
+    <div className="page-head">
       <div>
-        <Title order={2}>{me.data?.isAdmin ? 'Все продукты' : 'Мои продукты'}</Title>
-        <Text c="dimmed" size="sm">Состояние сервисов сейчас · оценки за последние {days} дней</Text>
+        <Title order={1} fz="clamp(1.65rem, 2.2vw, 2.1rem)" lh={1.1} lts="-0.03em" fw={800}>
+          {me.data?.isAdmin ? 'Все продукты' : 'Мои продукты'}
+        </Title>
+        <Text c="dimmed" size="sm">Оценки за последние {days} дней. Статус — из системы мониторинга.</Text>
       </div>
       <Button component={Link} to="/products/new" leftSection={<IconPlus size={16} />}>Добавить продукт</Button>
-    </Group>
+    </div>
   );
 
   if (!dashboard.data.products.length) {
     return (
       <>
         {header}
-        <Card>
+        <section className="panel panel-pad">
           <EmptyState title="Продуктов пока нет" action={<Button component={Link} to="/products/new">Зарегистрировать продукт</Button>}>
             Зарегистрируйте продукт, чтобы получить код виджета и начать собирать оценки.
           </EmptyState>
-        </Card>
+        </section>
       </>
     );
   }
@@ -89,31 +77,16 @@ export function DashboardPage() {
   return (
     <>
       {header}
-      {failing.length > 0 && (
-        <section className="oko-attention" aria-label="Сервисы, которые сейчас не работают">
-          <div className="oko-attention-heading">
-            <Text fw={700}>Требуют внимания</Text>
-            <Text size="sm">Не работают сейчас: {failing.length}</Text>
-          </div>
-          <div className="oko-attention-list">
-            {failing.map(({ product, service }) => (
-              <Link key={`${product.id}-${service.id}`} to={`/products/${product.id}/services`} className="oko-attention-link">
-                <span>{service.name}</span><small>{product.name}</small>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-      <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} mb="lg" className="oko-stat-strip">
-        <Stat label="Продуктов" value={String(totals.products)} />
-        <Stat label="Сервисов" value={String(totals.services)} />
-        <Stat label={`Оценок за ${days} дн.`} value={totals.count.toLocaleString('ru-RU')} />
-        <Stat label="Средняя по всем" value={formatAverage(totals.average)} />
-        <Stat label="Не работают сейчас" value={String(totals.down)} hint="сервисов" />
-      </SimpleGrid>
+      <section className="panel">
+        <MetricStrip cols={5}>
+          <Metric label="Продуктов">{totals.products}</Metric>
+          <Metric label="Сервисов">{totals.services}</Metric>
+          <Metric label={`Оценок за ${days} дн.`}>{totals.count.toLocaleString('ru-RU')}</Metric>
+          <Metric label="Средняя по всем">{formatAverage(totals.average)}</Metric>
+          <Metric label="Не работают сейчас" hint="сервисов">{totals.down}</Metric>
+        </MetricStrip>
 
-      <section className="oko-ledger" aria-label="Продукты и сервисы">
-        <Group p="md" gap="md" className="oko-ledger-toolbar">
+        <div className="table-toolbar">
           <TextInput
             placeholder="Поиск по названию"
             leftSection={<IconSearch size={16} />}
@@ -123,7 +96,8 @@ export function DashboardPage() {
             aria-label="Поиск по названию"
           />
           <Checkbox label="Только проблемные" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.currentTarget.checked)} />
-        </Group>
+        </div>
+
         <Table.ScrollContainer minWidth={760}>
           <Table highlightOnHover={false}>
             <Table.Thead>
@@ -143,6 +117,7 @@ export function DashboardPage() {
                   product={p}
                   open={!!open[p.id]}
                   onToggle={() => setOpen((o) => ({ ...o, [p.id]: !o[p.id] }))}
+                  onOpen={(serviceId) => navigate(`/products/${p.id}${serviceId ? `?service=${serviceId}` : ''}`)}
                 />
               ))}
             </Table.Tbody>
@@ -154,13 +129,13 @@ export function DashboardPage() {
   );
 }
 
-function ProductRows({ product: p, open, onToggle }: {
-  product: DashboardProduct; open: boolean; onToggle: () => void;
+function ProductRows({ product: p, open, onToggle, onOpen }: {
+  product: DashboardProduct; open: boolean; onToggle: () => void; onOpen: (serviceId?: number) => void;
 }) {
   return (
     <Fragment>
-      <Table.Tr className="oko-product-row">
-        <Table.Td>
+      <Table.Tr className="clickable-row" onClick={() => onOpen()}>
+        <Table.Td onClick={(e) => e.stopPropagation()}>
           {p.services.length > 0 && (
             <ActionIcon variant="subtle" color="gray" onClick={onToggle} aria-label={open ? 'Свернуть сервисы' : 'Показать сервисы'} aria-expanded={open}>
               {open ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
@@ -169,7 +144,7 @@ function ProductRows({ product: p, open, onToggle }: {
         </Table.Td>
         <Table.Td>
           <Group gap="xs" wrap="nowrap">
-            <Text component={Link} to={`/products/${p.id}`} fw={600} className="oko-row-link">{p.name}</Text>
+            <Text fw={600}>{p.name}</Text>
             {p.status === 'paused' && <Badge size="xs" color="gray" variant="light">сбор приостановлен</Badge>}
             <Text size="xs" c="dimmed">{p.services.length ? `${p.services.length} серв.` : ''}</Text>
           </Group>
@@ -180,9 +155,9 @@ function ProductRows({ product: p, open, onToggle }: {
         <Table.Td className="tabular">{formatMs(p.health.responseMs)}</Table.Td>
       </Table.Tr>
       {open && p.services.map((s) => (
-        <Table.Tr key={`s${s.id}`} className="oko-service-row">
+        <Table.Tr key={`s${s.id}`} className="clickable-row" onClick={() => onOpen(s.id)} bg="gray.0">
           <Table.Td />
-          <Table.Td pl="xl"><Text component={Link} to={`/products/${p.id}?service=${s.id}`} size="sm" className="oko-row-link">{s.name}</Text></Table.Td>
+          <Table.Td pl="xl"><Text size="sm">{s.name}</Text></Table.Td>
           <Table.Td><HealthDot health={s.health} withLabel /></Table.Td>
           <Table.Td><RatingValue stats={s.rating} /></Table.Td>
           <Table.Td className="tabular">{pct(shares(s.rating).positive)}</Table.Td>

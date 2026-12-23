@@ -6,11 +6,11 @@
   --oko-muted: #5b6475;
   --oko-border: #d9dee7;
   --oko-brand: #29be46;
-  --oko-accent: #147d38;
-  --oko-accent-hover: #08632a;
+  --oko-accent: #177b2d;
+  --oko-accent-hover: #116123;
   --oko-star: #c9ced8;
   --oko-star-on: #f2a900;
-  --oko-focus: #1b6fd1;
+  --oko-focus: #177b2d;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; background: transparent; }

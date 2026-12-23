@@ -1,4 +1,3 @@
-// Карточка продукта: шапка + вкладки. Вкладка — часть URL (/products/12/reviews), чтобы ссылкой можно было поделиться.
 import { Anchor, Badge, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useProduct, useServices } from '../../api/hooks';
@@ -24,7 +23,7 @@ const TABS = [
 ] as const;
 
 const STATUS_BADGE = {
-  active: { color: 'oko', label: 'Активен' },
+  active: { color: 'tpu', label: 'Активен' },
   paused: { color: 'gray', label: 'Сбор приостановлен' },
   archived: { color: 'dark', label: 'В архиве' },
 } as const;
@@ -48,13 +47,13 @@ export function ProductPage() {
   const badge = STATUS_BADGE[p.status];
 
   return (
-    <Stack gap="md" className="oko-product-page">
-      <header className="oko-product-heading">
+    <Stack gap="md">
+      <div>
         <Anchor component={Link} to="/" size="sm">← Все продукты</Anchor>
         <Group justify="space-between" align="flex-start" mt={4}>
           <div>
             <Group gap="sm">
-              <Title order={2}>{p.name}</Title>
+              <Title order={1} fz="clamp(1.8rem, 2.6vw, 2.4rem)" lh={1.08} lts="-0.03em" fw={800}>{p.name}</Title>
               <Badge color={badge.color} variant="light">{badge.label}</Badge>
             </Group>
             <Group gap="md" mt={4}>
@@ -69,9 +68,9 @@ export function ProductPage() {
             </Group>
           )}
         </Group>
-      </header>
+      </div>
 
-      <Tabs value={tab} onChange={(v) => v && navigate(`/products/${id}/${v === 'overview' ? '' : v}`)} keepMounted={false} className="oko-product-tabs">
+      <Tabs value={tab} onChange={(v) => v && navigate(`/products/${id}/${v === 'overview' ? '' : v}`)} keepMounted={false}>
         <Tabs.List>
           {TABS.map((t) => <Tabs.Tab key={t.value} value={t.value}>{t.label}</Tabs.Tab>)}
         </Tabs.List>
