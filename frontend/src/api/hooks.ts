@@ -1,5 +1,3 @@
-// Хуки TanStack Query: по одному на операцию из контракта, имя = operationId.
-// Ищешь, кто вызывает эндпоинт, — ищи operationId (например, createKey).
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { api } from './client';
 import type {
@@ -11,8 +9,6 @@ import type {
 
 export type Period = { from?: string; to?: string; serviceId?: number };
 
-// Ключи кэша. Всё, что относится к продукту, начинается с ['product', id] —
-// так одним invalidate можно обновить карточку целиком.
 export const qk = {
   me: ['me'] as const,
   dashboard: ['dashboard'] as const,
@@ -30,7 +26,6 @@ export const qk = {
   comparison: (id: number, rid: number) => ['product', id, 'comparison', rid] as const,
 };
 
-// ── Авторизация ──
 export const useCurrentUser = () =>
   useQuery({ queryKey: qk.me, queryFn: () => api<CurrentUser>('GET', '/auth/me'), retry: false, staleTime: 5 * 60_000 });
 
@@ -49,10 +44,8 @@ export function startLogin(returnTo = window.location.pathname + window.location
   window.location.href = `/api/v1/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
-// ── Дашборд ──
 export const useDashboard = () => useQuery({ queryKey: qk.dashboard, queryFn: () => api<Dashboard>('GET', '/dashboard') });
 
-// ── Продукты ──
 export const useProducts = (q: { status?: ProductStatus[]; q?: string; page?: number; size?: number }) =>
   useQuery({ queryKey: qk.products(q), queryFn: () => api<ProductPage>('GET', '/products', { query: q }), placeholderData: keepPreviousData });
 
@@ -94,7 +87,6 @@ export function useArchiveProduct(id: number) {
   });
 }
 
-// ── Владельцы ──
 export const useOwners = (id: number) =>
   useQuery({ queryKey: qk.owners(id), queryFn: () => api<Items<User>>('GET', `/products/${id}/owners`) });
 
@@ -114,7 +106,6 @@ export function useRemoveOwner(id: number) {
   });
 }
 
-// ── Сервисы ──
 export const useServices = (id: number, includeArchived = false) =>
   useQuery({
     queryKey: qk.services(id, includeArchived),
@@ -155,7 +146,6 @@ export function useArchiveService(id: number) {
   });
 }
 
-// ── Ключи ──
 export const useKeys = (id: number, includeRevoked = false) =>
   useQuery({
     queryKey: qk.keys(id, includeRevoked),
@@ -186,7 +176,6 @@ export function useRevokeKey(id: number) {
   });
 }
 
-// ── Разрешённые сайты ──
 export const useOrigins = (id: number) =>
   useQuery({ queryKey: qk.origins(id), queryFn: () => api<OriginList>('GET', `/products/${id}/origins`) });
 
@@ -198,7 +187,6 @@ export function useReplaceOrigins(id: number) {
   });
 }
 
-// ── Настройки виджета ──
 export const useWidgetSettings = (id: number) =>
   useQuery({ queryKey: qk.widgetSettings(id), queryFn: () => api<WidgetSettings>('GET', `/products/${id}/widget-settings`) });
 
@@ -210,7 +198,6 @@ export function useUpdateWidgetSettings(id: number) {
   });
 }
 
-// ── Статистика ──
 export const useStatsSummary = (id: number, p: Period) =>
   useQuery({
     queryKey: qk.summary(id, p),
@@ -225,7 +212,6 @@ export const useStatsTimeseries = (id: number, p: Period) =>
     placeholderData: keepPreviousData,
   });
 
-// ── Отзывы ──
 export type RatingsQuery = Period & { minScore?: number; maxScore?: number; hasComment?: boolean; version?: string; page?: number; size?: number };
 export const useRatings = (id: number, q: RatingsQuery) =>
   useQuery({
@@ -234,7 +220,6 @@ export const useRatings = (id: number, q: RatingsQuery) =>
     placeholderData: keepPreviousData,
   });
 
-// ── Релизы ──
 export const useReleases = (id: number) =>
   useQuery({ queryKey: qk.releases(id), queryFn: () => api<Items<Release>>('GET', `/products/${id}/releases`) });
 

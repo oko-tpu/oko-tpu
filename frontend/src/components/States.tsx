@@ -1,4 +1,3 @@
-// Три обязательных состояния каждого экрана: загрузка, пусто, ошибка.
 import type { ReactNode } from 'react';
 import { Alert, Button, Center, Loader, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle, IconInbox } from '@tabler/icons-react';
@@ -30,12 +29,12 @@ export function EmptyState({ title, children, action }: { title: string; childre
 
 export function errorText(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 0) return 'Нет связи с сервером ОКО. Проверьте, что backend или мок-сервер запущен.';
+    if (error.status === 0) return 'Нет связи с сервером ОКО. Проверьте подключение и попробуйте ещё раз.';
     if (error.status === 404) return 'Не найдено или у вас нет доступа.';
     if (error.status === 503) return 'Сервис временно недоступен. Попробуйте позже.';
     return error.message;
   }
-  return 'Что-то пошло не так.';
+  return 'Не удалось выполнить запрос. Попробуйте ещё раз.';
 }
 
 export function ErrorState({ error, onRetry, fullHeight }: { error: unknown; onRetry?: () => void; fullHeight?: boolean }) {
@@ -50,18 +49,10 @@ export function ErrorState({ error, onRetry, fullHeight }: { error: unknown; onR
   return fullHeight ? <Center h="100vh" p="md">{body}</Center> : <Center py="md">{body}</Center>;
 }
 
-/**
- * Эндпоинт есть в контракте, но backend его ещё не реализовал (v1: нет dashboard, stats, ratings, releases).
- * Такие запросы отвечают 404 на уже открытом продукте — это не «нет доступа», а «раздел ещё не готов».
- */
 export function isNotImplemented(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
 
 export function NotImplementedState({ what }: { what: string }) {
-  return (
-    <EmptyState title={`${what} пока недоступна`}>
-      Backend ещё не отдаёт эти данные (в v1 — только каталог, ключи и приём оценок). Раздел заработает без изменений в панели, когда эндпоинт появится.
-    </EmptyState>
-  );
+  return <EmptyState title={`${what} пока недоступна`} />;
 }

@@ -1,13 +1,11 @@
-// Лента отзывов. ФИО и идентификаторы оценивших не показываем (их и нет в API).
-// Текст отзыва выводим как обычный текст: React экранирует его сам, innerHTML не используем.
 import { useMemo, useState } from 'react';
 import { Badge, Card, Checkbox, Group, Pagination, SegmentedControl, Select, Stack, Text } from '@mantine/core';
 import { useRatings, useServices, type RatingsQuery } from '../../api/hooks';
-import { EmptyState, ErrorState, isNotImplemented, LoadingState, NotImplementedState } from '../../components/States';
+import { EmptyState, ErrorState, LoadingState } from '../../components/States';
 import { formatDateTime, PERIOD_OPTIONS, periodRange, type PeriodKey } from '../../lib/format';
 
 const ROLE = { student: 'студент', staff: 'сотрудник', unknown: null } as const;
-const SCORE_COLOR = ['', 'red', 'red', 'yellow', 'teal', 'teal'];
+const SCORE_COLOR = ['', 'red', 'red', 'yellow', 'tpu', 'tpu'];
 
 export function ReviewsTab({ productId }: { productId: number }) {
   const [periodKey, setPeriodKey] = useState<PeriodKey>('30');
@@ -41,7 +39,7 @@ export function ReviewsTab({ productId }: { productId: number }) {
         <Checkbox label="Только 3 и ниже" checked={onlyLow} onChange={(e) => { setOnlyLow(e.currentTarget.checked); setPage(1); }} />
       </Group>
 
-      {ratings.isPending ? <LoadingState /> : ratings.error && isNotImplemented(ratings.error) ? <Card><NotImplementedState what="Лента отзывов" /></Card> : ratings.error ? <ErrorState error={ratings.error} onRetry={() => ratings.refetch()} /> : !ratings.data.items.length ? (
+      {ratings.isPending ? <LoadingState /> : ratings.error ? <ErrorState error={ratings.error} onRetry={() => ratings.refetch()} /> : !ratings.data.items.length ? (
         <Card><EmptyState title="Отзывов нет">За выбранный период с такими фильтрами ничего не нашлось.</EmptyState></Card>
       ) : (
         <>

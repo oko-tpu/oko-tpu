@@ -1,4 +1,3 @@
-// Карточка продукта: шапка + вкладки. Вкладка — часть URL (/products/12/reviews), чтобы ссылкой можно было поделиться.
 import { Anchor, Badge, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useProduct, useServices } from '../../api/hooks';
@@ -24,7 +23,7 @@ const TABS = [
 ] as const;
 
 const STATUS_BADGE = {
-  active: { color: 'teal', label: 'Активен' },
+  active: { color: 'tpu', label: 'Активен' },
   paused: { color: 'gray', label: 'Сбор приостановлен' },
   archived: { color: 'dark', label: 'В архиве' },
 } as const;
@@ -54,7 +53,7 @@ export function ProductPage() {
         <Group justify="space-between" align="flex-start" mt={4}>
           <div>
             <Group gap="sm">
-              <Title order={2}>{p.name}</Title>
+              <Title order={1} fz="clamp(1.8rem, 2.6vw, 2.4rem)" lh={1.08} lts="-0.03em" fw={800}>{p.name}</Title>
               <Badge color={badge.color} variant="light">{badge.label}</Badge>
             </Group>
             <Group gap="md" mt={4}>

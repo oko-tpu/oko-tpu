@@ -1,4 +1,3 @@
-// Сервисы продукта. monitoringRef — идентификатор сервиса в системе мониторинга: по нему backend берёт лампочку и отклик.
 import { useState } from 'react';
 import { Button, Card, Group, Modal, Stack, Switch, Table, Text, TextInput } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';

@@ -1,8 +1,3 @@
-// Обёртка над fetch для панели.
-// - Все пути относительно /api/v1 (как servers в контракте).
-// - Сессия — cookie OKO_SESSION, поэтому credentials: 'same-origin'.
-// - Изменяющие запросы несут X-XSRF-TOKEN из cookie XSRF-TOKEN (так требует контракт).
-// - Любая ошибка превращается в ApiError с полями из схемы Error.
 import type { components } from './schema';
 
 export type ErrorBody = components['schemas']['Error'];
@@ -20,7 +15,6 @@ export class ApiError extends Error {
     this.details = body?.details ?? [];
   }
 
-  /** Ошибки по полям формы: { name: 'от 2 до 200 символов' } */
   fieldErrors(): Record<string, string> {
     return Object.fromEntries(this.details.map((d) => [d.field, d.message]));
   }

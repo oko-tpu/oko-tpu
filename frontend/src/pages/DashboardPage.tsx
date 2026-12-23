@@ -1,8 +1,6 @@
-// Главный экран: дерево «продукт → сервисы» с лампочками, оценками и откликом.
-// Данные — GET /dashboard (средняя за 30 дней). Поиск и фильтр работают на клиенте.
 import { Fragment, useMemo, useState } from 'react';
 import {
-  ActionIcon, Badge, Button, Card, Checkbox, Group, SimpleGrid, Table, Text, TextInput, Title,
+  ActionIcon, Badge, Button, Checkbox, Group, Table, Text, TextInput, Title,
 } from '@mantine/core';
 import { IconChevronDown, IconChevronRight, IconPlus, IconSearch } from '@tabler/icons-react';
 import { Link, useNavigate } from 'react-router';
@@ -10,17 +8,8 @@ import { useCurrentUser, useDashboard } from '../api/hooks';
 import type { DashboardProduct } from '../api/types';
 import { EmptyState, ErrorState, LoadingState } from '../components/States';
 import { HealthDot, RatingValue } from '../components/Indicators';
+import { Metric, MetricStrip } from '../components/Metrics';
 import { formatAverage, formatMs, shares } from '../lib/format';
-
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <Card padding="md">
-      <Text size="xs" c="dimmed" tt="uppercase" fw={600}>{label}</Text>
-      <Text size="xl" fw={700} className="tabular">{value}</Text>
-      {hint && <Text size="xs" c="dimmed">{hint}</Text>}
-    </Card>
-  );
-}
 
 const pct = (v: number | null) => (v == null ? '—' : `${v}%`);
 
@@ -61,24 +50,26 @@ export function DashboardPage() {
 
   const days = dashboard.data.ratingPeriodDays;
   const header = (
-    <Group justify="space-between" align="flex-end" mb="md">
+    <div className="page-head">
       <div>
-        <Title order={2}>{me.data?.isAdmin ? 'Все продукты' : 'Мои продукты'}</Title>
+        <Title order={1} fz="clamp(1.65rem, 2.2vw, 2.1rem)" lh={1.1} lts="-0.03em" fw={800}>
+          {me.data?.isAdmin ? 'Все продукты' : 'Мои продукты'}
+        </Title>
         <Text c="dimmed" size="sm">Оценки за последние {days} дней. Статус — из системы мониторинга.</Text>
       </div>
       <Button component={Link} to="/products/new" leftSection={<IconPlus size={16} />}>Добавить продукт</Button>
-    </Group>
+    </div>
   );
 
   if (!dashboard.data.products.length) {
     return (
       <>
         {header}
-        <Card>
+        <section className="panel panel-pad">
           <EmptyState title="Продуктов пока нет" action={<Button component={Link} to="/products/new">Зарегистрировать продукт</Button>}>
             Зарегистрируйте продукт, чтобы получить код виджета и начать собирать оценки.
           </EmptyState>
-        </Card>
+        </section>
       </>
     );
   }
@@ -86,16 +77,16 @@ export function DashboardPage() {
   return (
     <>
       {header}
-      <SimpleGrid cols={{ base: 2, sm: 3, md: 5 }} mb="md">
-        <Stat label="Продуктов" value={String(totals.products)} />
-        <Stat label="Сервисов" value={String(totals.services)} />
-        <Stat label={`Оценок за ${days} дн.`} value={totals.count.toLocaleString('ru-RU')} />
-        <Stat label="Средняя по всем" value={formatAverage(totals.average)} />
-        <Stat label="Не работают сейчас" value={String(totals.down)} hint="сервисов" />
-      </SimpleGrid>
+      <section className="panel">
+        <MetricStrip cols={5}>
+          <Metric label="Продуктов">{totals.products}</Metric>
+          <Metric label="Сервисов">{totals.services}</Metric>
+          <Metric label={`Оценок за ${days} дн.`}>{totals.count.toLocaleString('ru-RU')}</Metric>
+          <Metric label="Средняя по всем">{formatAverage(totals.average)}</Metric>
+          <Metric label="Не работают сейчас" hint="сервисов">{totals.down}</Metric>
+        </MetricStrip>
 
-      <Card padding={0}>
-        <Group p="md" gap="md">
+        <div className="table-toolbar">
           <TextInput
             placeholder="Поиск по названию"
             leftSection={<IconSearch size={16} />}
@@ -105,7 +96,8 @@ export function DashboardPage() {
             aria-label="Поиск по названию"
           />
           <Checkbox label="Только проблемные" checked={onlyProblems} onChange={(e) => setOnlyProblems(e.currentTarget.checked)} />
-        </Group>
+        </div>
+
         <Table.ScrollContainer minWidth={760}>
           <Table highlightOnHover={false}>
             <Table.Thead>
@@ -132,7 +124,7 @@ export function DashboardPage() {
           </Table>
         </Table.ScrollContainer>
         {!products.length && <EmptyState title="Ничего не нашлось">Измените поиск или снимите фильтр.</EmptyState>}
-      </Card>
+      </section>
     </>
   );
 }

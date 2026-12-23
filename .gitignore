@@ -42,3 +42,6 @@ deploy/vps/state/
 .m2/
 __pycache__/
 *.pyc
+
+# Local working context; keep it outside the repository.
+/context/

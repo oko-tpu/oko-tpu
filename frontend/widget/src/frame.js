@@ -1,13 +1,5 @@
 /*
- * ОКО ТПУ — форма оценки внутри iframe (виджет v1).
- * Живёт на домене ОКО, поэтому стили и скрипты сайта до неё не дотягиваются.
- *
- * Порядок работы:
- *  1. говорим родителю (loader.js) «hello» и ждём от него init: raterId, путь страницы, версию;
- *  2. берём настройки GET /api/v1/widget/config (таймаут 2 с);
- *  3. рисуем карточку и говорим «ready» — loader делает iframe видимым;
- *  4. отправляем оценку POST /api/v1/widget/ratings (таймаут 2 с).
- * Любая ошибка — «hide», loader убирает iframe. Текст из API выводим только через textContent.
+ * Форма оценки внутри iframe. С loader.js общается через postMessage.
  */
 (function () {
   'use strict';
@@ -15,9 +7,6 @@
   var TIMEOUT = 2000;
   var API = '/api/v1/widget';
   var CSS = '/widget/v1/frame.css';
-  // Разметку страницы iframe генерирует backend (WidgetService.frame):
-  //   <div id="oko-root" data-key="…" data-service-id="…"></div> + <script src="/widget/v1/frame.js">
-  // CSP этой страницы: script-src 'self', style-src 'self', connect-src 'self'.
   var root = document.getElementById('oko-root');
   if (!root) return;
   var key = root.getAttribute('data-key');
@@ -60,7 +49,6 @@
     return n;
   }
 
-  // ── экраны ──
   function card() {
     root.textContent = '';
     var c = el('section', { class: 'oko-card', role: 'dialog', 'aria-labelledby': 'oko-q' });
@@ -153,7 +141,7 @@
       .catch(hide);
   }
 
-  // ── клавиатура: Esc закрывает, Tab не выходит за карточку ──
+  // Esc закрывает, Tab не выходит за карточку.
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') return close();
     if (e.key !== 'Tab') return;
@@ -165,7 +153,6 @@
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
 
-  // Стили подключаем сами: backend отдаёт голую страницу. Ждём загрузки, чтобы карточка не мигнула без стилей.
   function loadCss() {
     return new Promise(function (resolve) {
       var link = document.createElement('link');
@@ -178,7 +165,6 @@
     });
   }
 
-  // ── запуск ──
   function start() {
     Promise.all([request('/config').then(function (r) { return r.ok ? r.json() : null; }), loadCss()])
       .then(function (res) {
